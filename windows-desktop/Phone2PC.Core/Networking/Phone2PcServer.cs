@@ -1,0 +1,524 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Phone2PC.Core.Input;
+using Phone2PC.Core.Protocol;
+using Phone2PC.Core.Security;
+
+namespace Phone2PC.Core.Networking;
+
+public sealed record ConnectedDeviceInfo(
+    string DeviceId,
+    string DeviceName,
+    string Transport,
+    DateTimeOffset ConnectedAt
+);
+
+public sealed record ReceivedTextRecord(
+    string Id,
+    string Source,
+    string Text,
+    string DeviceName,
+    string TargetWindow,
+    DateTimeOffset Timestamp
+);
+
+public sealed class Phone2PcServer : IDisposable
+{
+    private readonly ITextInjector _injector;
+    private readonly DeduplicationCache _dedup = new();
+    private readonly DocumentChunkAssembler _chunks = new();
+    private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = null };
+
+    private CancellationTokenSource? _cts;
+    private TcpListener? _tcpListener;
+    private UdpClient? _udpResponder;
+    private readonly List<WebSocket> _activeSockets = new();
+    private readonly object _socketsLock = new();
+
+    public string PcId { get; private set; } = string.Empty;
+    public string PcName { get; private set; } = Environment.MachineName;
+    public int Port { get; private set; } = 49215;
+    public int DiscoveryPort { get; } = 49216;
+    public string AuthToken { get; private set; } = string.Empty;
+    public string EncKeyBase64 { get; private set; } = string.Empty;
+    public string RoomId { get; private set; } = string.Empty;
+    public string RelayUrl { get; private set; } = string.Empty;
+
+    public bool IsTypingPaused { get; set; }
+    public bool LiveTypingEnabled { get; set; } = true;
+    public int ClipboardThreshold { get; set; } = 250;
+
+    public event Action<ConnectedDeviceInfo?>? ConnectionChanged;
+    public event Action<ReceivedTextRecord>? TextReceived;
+    public event Action<string>? LogMessage;
+
+    public Phone2PcServer(ITextInjector injector)
+    {
+        _injector = injector;
+    }
+
+    public void Configure(
+        string pcId,
+        string pcName,
+        int port,
+        string token,
+        string encKeyBase64,
+        string roomId,
+        string relayUrl)
+    {
+        PcId = pcId;
+        PcName = pcName;
+        Port = port;
+        AuthToken = token;
+        EncKeyBase64 = encKeyBase64;
+        RoomId = roomId;
+        RelayUrl = relayUrl;
+    }
+
+    public PairingPayload BuildPairingPayload()
+    {
+        return new PairingPayload
+        {
+            Version = 1,
+            PcId = PcId,
+            PcName = PcName,
+            LanUrls = GetLocalIPv4Addresses().Select(ip => $"ws://{ip}:{Port}/ws").ToList(),
+            RelayUrl = string.IsNullOrWhiteSpace(RelayUrl) ? null : RelayUrl.Trim(),
+            RoomId = string.IsNullOrWhiteSpace(RoomId) ? null : RoomId.Trim(),
+            Token = AuthToken,
+            EncKey = EncKeyBase64
+        };
+    }
+
+    public void Start()
+    {
+        Stop();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+
+        _tcpListener = new TcpListener(IPAddress.Any, Port);
+        _tcpListener.Start();
+        LogMessage?.Invoke($"LAN WebSocket server listening on port {Port}");
+
+        _ = Task.Run(() => AcceptTcpLoopAsync(_tcpListener, ct), ct);
+        _ = Task.Run(() => RunUdpDiscoveryResponderAsync(ct), ct);
+
+        if (!string.IsNullOrWhiteSpace(RelayUrl) && !string.IsNullOrWhiteSpace(RoomId))
+        {
+            _ = Task.Run(() => RunRelayClientLoopAsync(ct), ct);
+        }
+    }
+
+    public void Stop()
+    {
+        _cts?.Cancel();
+        try { _tcpListener?.Stop(); } catch { }
+        try { _udpResponder?.Dispose(); } catch { }
+        DisconnectAllClients();
+    }
+
+    public void DisconnectAllClients()
+    {
+        List<WebSocket> snapshot;
+        lock (_socketsLock)
+        {
+            snapshot = _activeSockets.ToList();
+            _activeSockets.Clear();
+        }
+        foreach (var ws in snapshot)
+        {
+            try
+            {
+                if (ws.State == WebSocketState.Open)
+                    ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "Disconnected by PC", CancellationToken.None).Wait(500);
+                ws.Dispose();
+            }
+            catch { }
+        }
+        ConnectionChanged?.Invoke(null);
+    }
+
+    public async Task BroadcastStatusAsync()
+    {
+        var status = new InnerMessage
+        {
+            Id = Guid.NewGuid().ToString(),
+            Seq = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            MsgType = "pc_status",
+            Paused = IsTypingPaused,
+            LiveTypingEnabled = LiveTypingEnabled,
+            ActiveWindowTitle = _injector.GetActiveWindowTitle()
+        };
+        List<WebSocket> snapshot;
+        lock (_socketsLock) { snapshot = _activeSockets.ToList(); }
+        foreach (var ws in snapshot)
+        {
+            await SendEncryptedAsync(ws, status, CancellationToken.None);
+        }
+    }
+
+    private async Task AcceptTcpLoopAsync(TcpListener listener, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var client = await listener.AcceptTcpClientAsync(ct);
+                _ = Task.Run(() => HandleIncomingTcpClientAsync(client, ct), ct);
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"TCP accept warning: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task HandleIncomingTcpClientAsync(TcpClient tcpClient, CancellationToken ct)
+    {
+        using (tcpClient)
+        {
+            try
+            {
+                using var stream = tcpClient.GetStream();
+                var headerBytes = new byte[4096];
+                var read = await stream.ReadAsync(headerBytes, 0, headerBytes.Length, ct);
+                if (read <= 0) return;
+
+                var requestText = Encoding.UTF8.GetString(headerBytes, 0, read);
+                var lines = requestText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                var secKey = lines
+                    .FirstOrDefault(l => l.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
+                    ?.Split(':', 2)[1]
+                    .Trim();
+
+                if (string.IsNullOrEmpty(secKey))
+                {
+                    var badResp = Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(badResp, ct);
+                    return;
+                }
+
+                var acceptHash = Convert.ToBase64String(
+                    SHA1.HashData(Encoding.UTF8.GetBytes(secKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+                );
+                var handshakeResponse =
+                    "HTTP/1.1 101 Switching Protocols\r\n" +
+                    "Connection: Upgrade\r\n" +
+                    "Upgrade: websocket\r\n" +
+                    $"Sec-WebSocket-Accept: {acceptHash}\r\n\r\n";
+
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(handshakeResponse), ct);
+                using var webSocket = WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null, TimeSpan.FromSeconds(25));
+                await HandleWebSocketSessionAsync(webSocket, "Wi-Fi LAN", ct);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Client session closed: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task RunRelayClientLoopAsync(CancellationToken ct)
+    {
+        var attempt = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                using var ws = new ClientWebSocket();
+                await ws.ConnectAsync(new Uri(RelayUrl), ct);
+                var join = new WireEnvelope
+                {
+                    Version = 1,
+                    Type = "relay_join",
+                    RoomId = RoomId,
+                    Role = "pc"
+                };
+                await SendRawAsync(ws, JsonSerializer.Serialize(join, _jsonOptions), ct);
+                LogMessage?.Invoke("Connected to Internet Relay room");
+                attempt = 0;
+                await HandleWebSocketSessionAsync(ws, "Encrypted Relay", ct);
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Relay reconnect pending: {ex.Message}");
+            }
+
+            var delayMs = Math.Min(10_000, 1500 * (1 << Math.Min(attempt, 3)));
+            attempt++;
+            try { await Task.Delay(delayMs, ct); } catch { break; }
+        }
+    }
+
+    private async Task HandleWebSocketSessionAsync(WebSocket ws, string transportLabel, CancellationToken ct)
+    {
+        var authenticated = false;
+        ConnectedDeviceInfo? deviceInfo = null;
+        var buffer = new byte[64 * 1024];
+
+        try
+        {
+            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            {
+                using var ms = new MemoryStream();
+                WebSocketReceiveResult result;
+                do
+                {
+                    result = await ws.ReceiveAsync(buffer, ct);
+                    if (result.MessageType == WebSocketMessageType.Close)
+                        return;
+                    ms.Write(buffer, 0, result.Count);
+                } while (!result.EndOfMessage);
+
+                var raw = Encoding.UTF8.GetString(ms.ToArray());
+                var env = JsonSerializer.Deserialize<WireEnvelope>(raw, _jsonOptions);
+                if (env == null) continue;
+
+                if (env.Type == "auth")
+                {
+                    if (CryptoService.ConstantTimeEquals(env.Token, AuthToken))
+                    {
+                        authenticated = true;
+                        deviceInfo = new ConnectedDeviceInfo(
+                            env.DeviceId ?? "unknown",
+                            string.IsNullOrWhiteSpace(env.DeviceName) ? "Android Phone" : env.DeviceName,
+                            transportLabel,
+                            DateTimeOffset.Now
+                        );
+                        lock (_socketsLock) { _activeSockets.Add(ws); }
+                        ConnectionChanged?.Invoke(deviceInfo);
+                        await SendRawAsync(ws, JsonSerializer.Serialize(new WireEnvelope { Type = "auth_ok" }, _jsonOptions), ct);
+                        await BroadcastStatusAsync();
+                        LogMessage?.Invoke($"Authenticated {deviceInfo.DeviceName} via {transportLabel}");
+                    }
+                    else
+                    {
+                        await SendRawAsync(ws, JsonSerializer.Serialize(new WireEnvelope
+                        {
+                            Type = "auth_err",
+                            Reason = "Invalid pairing token"
+                        }, _jsonOptions), ct);
+                        await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "Invalid token", ct);
+                        return;
+                    }
+                }
+                else if (env.Type == "enc")
+                {
+                    if (!authenticated || string.IsNullOrEmpty(env.Nonce) || string.IsNullOrEmpty(env.Ciphertext))
+                        continue;
+
+                    string innerJson;
+                    try
+                    {
+                        innerJson = CryptoService.Decrypt(env.Nonce, env.Ciphertext, EncKeyBase64);
+                    }
+                    catch
+                    {
+                        LogMessage?.Invoke("Rejected packet with invalid encryption tag");
+                        continue;
+                    }
+
+                    var inner = JsonSerializer.Deserialize<InnerMessage>(innerJson, _jsonOptions);
+                    if (inner == null) continue;
+
+                    await ProcessInnerMessageAsync(ws, inner, deviceInfo?.DeviceName ?? "Android", ct);
+                }
+            }
+        }
+        finally
+        {
+            lock (_socketsLock) { _activeSockets.Remove(ws); }
+            if (authenticated)
+            {
+                ConnectionChanged?.Invoke(null);
+            }
+        }
+    }
+
+    private async Task ProcessInnerMessageAsync(WebSocket ws, InnerMessage msg, string deviceName, CancellationToken ct)
+    {
+        if (msg.MsgType == "ping")
+        {
+            var pong = new InnerMessage
+            {
+                Id = msg.Id,
+                Seq = msg.Seq,
+                MsgType = "pong",
+                Paused = IsTypingPaused,
+                ActiveWindowTitle = _injector.GetActiveWindowTitle()
+            };
+            await SendEncryptedAsync(ws, pong, ct);
+            return;
+        }
+
+        if (!_dedup.TryAccept(msg.Id))
+        {
+            await SendAckAsync(ws, msg.Id, msg.Seq, "ok", null, ct);
+            return;
+        }
+
+        if (IsTypingPaused)
+        {
+            await SendAckAsync(ws, msg.Id, msg.Seq, "paused", "PC typing is paused", ct);
+            return;
+        }
+
+        try
+        {
+            switch (msg.MsgType)
+            {
+                case "text_commit":
+                {
+                    var text = msg.Text ?? string.Empty;
+                    var usePaste = msg.UseClipboardPaste || text.Length >= ClipboardThreshold;
+                    _injector.InsertText(text, usePaste, msg.AppendNewline);
+                    RecordHistory(msg.Id, msg.Source ?? "keyboard", text, deviceName);
+                    await SendAckAsync(ws, msg.Id, msg.Seq, "ok", null, ct);
+                    break;
+                }
+                case "doc_chunk":
+                {
+                    var (complete, combined, usePaste, appendNewline, source) = _chunks.AddChunk(msg);
+                    if (complete)
+                    {
+                        _injector.InsertText(combined, usePaste || combined.Length >= ClipboardThreshold, appendNewline);
+                        RecordHistory(msg.TransferId ?? msg.Id, source, combined, deviceName);
+                    }
+                    await SendAckAsync(ws, msg.Id, msg.Seq, "ok", null, ct);
+                    break;
+                }
+                case "live_diff":
+                {
+                    if (LiveTypingEnabled)
+                    {
+                        _injector.ApplyLiveDiff(msg.BackspaceCount, msg.InsertText ?? string.Empty);
+                    }
+                    break;
+                }
+                case "key_command":
+                {
+                    if (!string.IsNullOrEmpty(msg.Key))
+                    {
+                        _injector.SendKeyCommand(msg.Key, msg.Repeat);
+                    }
+                    await SendAckAsync(ws, msg.Id, msg.Seq, "ok", null, ct);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await SendAckAsync(ws, msg.Id, msg.Seq, "error", ex.Message, ct);
+        }
+    }
+
+    private void RecordHistory(string id, string source, string text, string deviceName)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        TextReceived?.Invoke(new ReceivedTextRecord(
+            Id: id,
+            Source: source,
+            Text: text,
+            DeviceName: deviceName,
+            TargetWindow: _injector.GetActiveWindowTitle(),
+            Timestamp: DateTimeOffset.Now
+        ));
+    }
+
+    private async Task SendAckAsync(WebSocket ws, string id, long seq, string status, string? err, CancellationToken ct)
+    {
+        await SendEncryptedAsync(ws, new InnerMessage
+        {
+            Id = id,
+            Seq = seq,
+            MsgType = "ack",
+            Status = status,
+            ErrorMessage = err
+        }, ct);
+    }
+
+    private async Task SendEncryptedAsync(WebSocket ws, InnerMessage msg, CancellationToken ct)
+    {
+        if (ws.State != WebSocketState.Open) return;
+        var json = JsonSerializer.Serialize(msg, _jsonOptions);
+        var (nonce, cipher) = CryptoService.Encrypt(json, EncKeyBase64);
+        var env = new WireEnvelope
+        {
+            Version = 1,
+            Type = "enc",
+            Nonce = nonce,
+            Ciphertext = cipher
+        };
+        await SendRawAsync(ws, JsonSerializer.Serialize(env, _jsonOptions), ct);
+    }
+
+    private static Task SendRawAsync(WebSocket ws, string payload, CancellationToken ct)
+    {
+        var bytes = Encoding.UTF8.GetBytes(payload);
+        return ws.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
+    }
+
+    private async Task RunUdpDiscoveryResponderAsync(CancellationToken ct)
+    {
+        try
+        {
+            _udpResponder = new UdpClient(DiscoveryPort);
+            while (!ct.IsCancellationRequested)
+            {
+                var result = await _udpResponder.ReceiveAsync(ct);
+                var query = Encoding.UTF8.GetString(result.Buffer).Trim();
+                if (query == "PHONE2PC_DISCOVER_V1")
+                {
+                    var primaryIp = GetLocalIPv4Addresses().FirstOrDefault() ?? "127.0.0.1";
+                    var beacon = new LanBeacon
+                    {
+                        PcId = PcId,
+                        PcName = PcName,
+                        WsUrl = $"ws://{primaryIp}:{Port}/ws",
+                        Port = Port,
+                        RequiresPairing = true
+                    };
+                    var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(beacon, _jsonOptions));
+                    await _udpResponder.SendAsync(bytes, bytes.Length, result.RemoteEndPoint);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            LogMessage?.Invoke($"LAN discovery listener stopped: {ex.Message}");
+        }
+    }
+
+    public static List<string> GetLocalIPv4Addresses()
+    {
+        var results = new List<string>();
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != OperationalStatus.Up) continue;
+            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+            foreach (var addr in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (addr.Address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    results.Add(addr.Address.ToString());
+                }
+            }
+        }
+        return results;
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _cts?.Dispose();
+    }
+}

@@ -1,0 +1,77 @@
+<resources>
+    <string name="app_name">Phone2PC</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_keyboard">Keyboard</string>
+    <string name="nav_voice">Voice</string>
+    <string name="nav_scanner">Scanner</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Connection & Dashboard -->
+    <string name="status_connected">Connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_pair_qr">Scan PC QR Code</string>
+    <string name="action_manual_pair">Manual Pair</string>
+    <string name="action_discover_lan">Scan Wi-Fi for PCs</string>
+    <string name="label_no_paired_pc">No PC Paired Yet</string>
+    <string name="hint_pair_instruction">Open Phone2PC Desktop on your Windows PC and scan its QR code to connect securely.</string>
+    <string name="label_active_window">Active PC Window</string>
+    <string name="label_latency">Latency</string>
+    <string name="label_transport">Transport</string>
+    <string name="label_quality">Signal Quality</string>
+    <string name="label_pc_paused">PC Typing Paused</string>
+    <string name="action_clear_pc_input">Clear PC Input</string>
+    <string name="confirm_clear_pc_title">Clear Active PC Input?</string>
+    <string name="confirm_clear_pc_body">This sends Ctrl+A followed by Backspace to the currently focused application on your PC.</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Keyboard -->
+    <string name="keyboard_title">Wireless Keyboard</string>
+    <string name="keyboard_input_hint">Type text here to send to your PC…</string>
+    <string name="label_live_typing">Live Typing Mode</string>
+    <string name="desc_live_typing">Characters appear on your PC as you type</string>
+    <string name="action_send_to_pc">Send to PC</string>
+    <string name="action_send_selected">Send Selected</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_paste">Paste</string>
+
+    <!-- Voice -->
+    <string name="voice_title">Voice to PC</string>
+    <string name="voice_tap_to_speak">Tap microphone to start dictation</string>
+    <string name="voice_listening">Listening… speak naturally</string>
+    <string name="voice_paused">Dictation paused</string>
+    <string name="label_continuous_dictation">Continuous Dictation</string>
+    <string name="label_auto_send_voice">Auto-Send to PC</string>
+    <string name="voice_permission_title">Microphone Permission Required</string>
+    <string name="voice_permission_body">Phone2PC uses your microphone for live speech-to-text dictation. Audio is processed by your device speech service and never stored by Phone2PC.</string>
+    <string name="action_grant_permission">Grant Permission</string>
+
+    <!-- Image Scanner -->
+    <string name="scanner_title">Image to Text (OCR)</string>
+    <string name="action_take_photo">Camera</string>
+    <string name="action_pick_images">Gallery / Screenshots</string>
+    <string name="action_run_ocr">Extract Text</string>
+    <string name="scanner_permission_title">Camera Permission Required</string>
+    <string name="scanner_permission_body">Allow camera access to scan QR pairing codes and capture documents for local OCR text extraction.</string>
+    <string name="scanner_extracted_hint">Extracted text will appear here. Review or edit before sending to PC.</string>
+    <string name="scanner_empty_state">Capture a document photo or import screenshots to extract structured text locally.</string>
+
+    <!-- History -->
+    <string name="history_title">Sent History</string>
+    <string name="history_empty">No messages sent yet. Text, voice, and scanned documents sent to your PC appear here.</string>
+    <string name="action_clear_history">Clear All</string>
+    <string name="confirm_clear_history_title">Clear Sent History?</string>
+    <string name="confirm_clear_history_body">This permanently removes all saved message logs from this phone.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_privacy_note">All network messages are encrypted end-to-end with AES-256-GCM. OCR runs locally on your device.</string>
+</resources>

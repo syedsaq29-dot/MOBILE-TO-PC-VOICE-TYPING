@@ -1,0 +1,6 @@
+{
+  "name": "Phone2PC",
+  "description": "Smart Voice, Text & Image to PC Assistant. Use your Android device as a wireless keyboard, voice dictation microphone, and on-device OCR document scanner for your Windows PC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

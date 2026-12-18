@@ -1,0 +1,177 @@
+<Window x:Class="Phone2PC.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Phone2PC Desktop — Wireless Keyboard, Voice &amp; OCR Receiver"
+        Width="980"
+        Height="680"
+        MinWidth="820"
+        MinHeight="560"
+        Background="#F4F7FC"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="18"/>
+            <Setter Property="BorderBrush" Value="#DCE6F7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="PrimaryBtn" TargetType="Button">
+            <Setter Property="Background" Value="#1565C0"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style x:Key="TonalBtn" TargetType="Button">
+            <Setter Property="Background" Value="#E7EFFC"/>
+            <Setter Property="Foreground" Value="#0D47A1"/>
+            <Setter Property="Padding" Value="14,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header Bar -->
+        <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Vertical">
+                    <TextBlock Text="Phone2PC Desktop" FontSize="22" FontWeight="Bold" Foreground="#0D1B2A"/>
+                    <TextBlock Text="{Binding ConnectionBadgeText}" FontSize="13" Foreground="#1565C0" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{Binding PauseButtonLabel}" Click="PauseToggle_Click" Style="{StaticResource TonalBtn}" Margin="0,0,8,0"/>
+                    <Button Content="Disconnect Phone" Click="Disconnect_Click" Style="{StaticResource TonalBtn}" Margin="0,0,8,0"/>
+                    <Button Content="Minimize to Tray" Click="HideToTray_Click" Style="{StaticResource PrimaryBtn}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Tabbed Content -->
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <!-- Tab 1: QR Pairing & Status -->
+            <TabItem Header="Pair &amp; Status" Padding="14,8" FontWeight="SemiBold">
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="340"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource CardStyle}">
+                        <StackPanel HorizontalAlignment="Center">
+                            <TextBlock Text="Scan QR Code on Android" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Open Phone2PC Mobile -> Scan PC QR" FontSize="12" Foreground="#4A607A" HorizontalAlignment="Center" Margin="0,4,0,12"/>
+                            <Border Background="#F6F9FF" CornerRadius="12" Padding="10" BorderBrush="#DCE6F7" BorderThickness="1">
+                                <Image Source="{Binding QrImage}" Width="240" Height="240" Stretch="Uniform"/>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                                <Button Content="Copy Pairing JSON" Click="CopyPairingJson_Click" Style="{StaticResource TonalBtn}" Margin="0,0,8,0"/>
+                                <Button Content="Rotate Keys" Click="RotateKeys_Click" Style="{StaticResource PrimaryBtn}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" Orientation="Vertical">
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Connected Mobile Device" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A"/>
+                                <TextBlock Text="{Binding ConnectedDeviceSummary}" FontSize="13" Foreground="#4A607A" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="How to use:" FontSize="14" FontWeight="SemiBold" Foreground="#0D1B2A" Margin="0,14,0,4"/>
+                                <TextBlock Text="1. Click inside Microsoft Word, Notepad, Excel, Chrome, or WhatsApp Desktop.&#x0a;2. Type, speak, or scan an image on your Android phone.&#x0a;3. Text appears automatically at your cursor position."
+                                           FontSize="13" Foreground="#4A607A" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Connection &amp; Security Details" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A"/>
+                                <TextBlock Text="{Binding LanEndpointsText, StringFormat='LAN Endpoints: {0}'}" FontSize="12" Foreground="#4A607A" Margin="0,8,0,4" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding AuthToken, StringFormat='Auth Token: {0}'}" FontSize="12" Foreground="#4A607A" Margin="0,2,0,4"/>
+                                <TextBlock Text="Encryption: AES-256-GCM End-to-End • Deduplication Active" FontSize="12" Foreground="#16A34A"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Typing & Settings -->
+            <TabItem Header="Typing &amp; Relay Settings" Padding="14,8" FontWeight="SemiBold">
+                <ScrollViewer Margin="0,12,0,0">
+                    <StackPanel Orientation="Vertical">
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Typing Behavior" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A"/>
+                                <CheckBox Content="Enable Live Typing (stream characters immediately while typing on phone)"
+                                          IsChecked="{Binding LiveTypingEnabled}" Margin="0,10,0,6"/>
+                                <CheckBox Content="Start Phone2PC automatically with Windows"
+                                          IsChecked="{Binding StartWithWindows}" Margin="0,4,0,6"/>
+                                <CheckBox Content="Minimize to Windows system tray on close"
+                                          IsChecked="{Binding MinimizeToTray}" Margin="0,4,0,10"/>
+                                <TextBlock Text="{Binding ClipboardThreshold, StringFormat='Use fast Clipboard Paste for messages >= {0} characters:'}"
+                                           FontSize="13" Foreground="#0D1B2A" Margin="0,4,0,4"/>
+                                <Slider Minimum="50" Maximum="2000" Value="{Binding ClipboardThreshold}" TickFrequency="50" IsSnapToTickEnabled="True"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Different-Network Encrypted Relay (Optional)" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A"/>
+                                <TextBlock Text="For connecting across mobile data and home Wi-Fi, enter your WebSocket Relay server URL and Room ID."
+                                           FontSize="12" Foreground="#4A607A" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                                <TextBlock Text="Relay WebSocket URL" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBox Text="{Binding RelayUrlText, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,10"/>
+                                <TextBlock Text="Relay Room ID" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBox Text="{Binding RoomIdText, UpdateSourceTrigger=PropertyChanged}" Padding="8" Margin="0,4,0,12"/>
+                                <Button Content="Save Relay Config &amp; Update QR" Click="SaveRelay_Click" Style="{StaticResource PrimaryBtn}" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Tab 3: Received History -->
+            <TabItem Header="Received History" Padding="14,8" FontWeight="SemiBold">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="Recently Inserted Text" FontSize="16" FontWeight="Bold" Foreground="#0D1B2A" VerticalAlignment="Center"/>
+                        <Button Content="Clear History" Click="ClearHistory_Click" Style="{StaticResource TonalBtn}" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                    </DockPanel>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding History}" BorderBrush="#DCE6F7" Background="White">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="10" BorderBrush="#EEF3FB" BorderThickness="0,0,0,1">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Source, StringFormat='Source: {0}'}" FontSize="11" FontWeight="Bold" Foreground="#1565C0"/>
+                                        <TextBlock Text="{Binding Text}" FontSize="13" Foreground="#0D1B2A" TextWrapping="Wrap" Margin="0,4,0,4"/>
+                                        <TextBlock Text="{Binding TargetWindow, StringFormat='Target Window: {0}'}" FontSize="11" Foreground="#4A607A"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 4: Diagnostics -->
+            <TabItem Header="Diagnostics" Padding="14,8" FontWeight="SemiBold">
+                <Border Style="{StaticResource CardStyle}" Margin="0,12,0,0">
+                    <ListBox ItemsSource="{Binding DiagnosticsLog}" BorderThickness="0"/>
+                </Border>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

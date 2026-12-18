@@ -1,0 +1,15 @@
+{
+  "name": "phone2pc-relay",
+  "version": "1.0.0",
+  "description": "Zero-knowledge encrypted WebSocket relay for Phone2PC across different networks",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

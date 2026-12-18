@@ -1,0 +1,52 @@
+name: Build Phone2PC Windows Installer
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'windows-desktop/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore & Run Windows Core Unit Tests
+        working-directory: windows-desktop
+        run: |
+          dotnet restore Phone2PC.sln
+          dotnet test Phone2PC.Core.Tests\Phone2PC.Core.Tests.csproj --configuration Release
+
+      - name: Publish Self-Contained Windows x64 Desktop App
+        working-directory: windows-desktop
+        run: |
+          dotnet publish Phone2PC.Desktop\Phone2PC.Desktop.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            -o publish
+
+      - name: Build Windows Installer (Phone2PC-Setup.exe) with Inno Setup
+        working-directory: windows-desktop
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Phone2PC.iss
+
+      - name: Upload Phone2PC Windows Installer & Portable App
+        uses: actions/upload-artifact@v4
+        with:
+          name: Phone2PC-Windows-Installer
+          path: |
+            windows-desktop/installer/output/Phone2PC-Setup.exe
+            windows-desktop/publish/**
