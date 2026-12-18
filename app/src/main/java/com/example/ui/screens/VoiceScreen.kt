@@ -5,12 +5,15 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,14 +41,10 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,7 +58,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +73,16 @@ import com.example.data.network.ConnectionUiState
 import com.example.data.voice.DictationState
 import com.example.data.voice.VoiceDictationManager
 import com.example.data.voice.VoiceUiState
+import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.ConnectionStatusPill
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GradientActionButton
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.BrandPurple
+import com.example.ui.theme.BrandViolet
+import com.example.ui.theme.GradientVoice
+import com.example.ui.theme.GradientVoiceTheme
 
 @Composable
 fun VoiceScreen(
@@ -115,214 +127,245 @@ fun VoiceScreen(
     val isListening = voiceState.dictationState == DictationState.LISTENING
     val isPaused = voiceState.dictationState == DictationState.PAUSED
 
-    val infiniteTransition = rememberInfiniteTransition(label = "mic_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isListening) 1.18f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(750),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
+    val waveTransition = rememberInfiniteTransition(label = "voice_waves")
+    val phase1 by waveTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
+        label = "wave1"
+    )
+    val phase2 by waveTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+        label = "wave2"
     )
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 720.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    AtmosphericBackground(accentColors = listOf(BrandViolet, BrandBlue, BrandPurple)) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            ConnectionStatusPill(
-                connectionState = connectionState,
-                pcName = settings.pairedPc?.pcName
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ConnectionStatusPill(
+                    connectionState = connectionState,
+                    pcName = settings.pairedPc?.pcName
+                )
 
-            if (!hasMicPermission) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                if (!hasMicPermission) {
+                    GlassCard(
+                        cornerRadius = 22.dp,
+                        borderColors = listOf(BrandViolet.copy(alpha = 0.4f), BrandBlue.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             "Microphone Permission Required",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "Phone2PC uses your microphone solely for speech-to-text dictation. Voice audio is never stored.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            "Phone2PC uses your microphone solely for speech-to-text dictation. Audio is never stored.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Button(
+                        Spacer(Modifier.height(10.dp))
+                        GradientActionButton(
+                            text = "Grant Microphone Access",
+                            icon = Icons.Rounded.Mic,
+                            gradientColors = GradientVoiceTheme,
                             onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                             modifier = Modifier.testTag("voice_grant_permission_button")
-                        ) {
-                            Text("Grant Microphone Access")
-                        }
+                        )
                     }
                 }
-            }
 
-            // Language selector + Microphone hero card
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                // Purple & Blue Voice Stage Card
+                GlassCard(
+                    cornerRadius = 28.dp,
+                    contentPadding = PaddingValues(20.dp),
+                    borderColors = listOf(BrandViolet.copy(alpha = 0.35f), BrandBlue.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box {
-                        FilledTonalButton(
-                            onClick = { langMenuExpanded = true },
-                            modifier = Modifier.testTag("voice_language_button")
-                        ) {
-                            Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(currentLangLabel)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box {
+                            FilledTonalButton(
+                                onClick = { langMenuExpanded = true },
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.testTag("voice_language_button")
+                            ) {
+                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(currentLangLabel)
+                            }
+                            DropdownMenu(
+                                expanded = langMenuExpanded,
+                                onDismissRequest = { langMenuExpanded = false }
+                            ) {
+                                VoiceDictationManager.defaultLanguages.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        onClick = {
+                                            onSelectLanguage(option.tag)
+                                            langMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
                         }
-                        DropdownMenu(
-                            expanded = langMenuExpanded,
-                            onDismissRequest = { langMenuExpanded = false }
+
+                        // Circular Sound-Wave Animation + Gradient Microphone
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(190.dp)
                         ) {
-                            VoiceDictationManager.defaultLanguages.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        onSelectLanguage(option.tag)
-                                        langMenuExpanded = false
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val minR = size.minDimension * 0.27f
+                                val maxR = size.minDimension * 0.49f
+                                val rmsGain = if (isListening) (voiceState.rmsDb / 14f).coerceIn(0f, 0.35f) else 0f
+
+                                if (isListening) {
+                                    listOf(phase1, (phase1 + 0.5f) % 1f, phase2).forEachIndexed { idx, p ->
+                                        val r = minR + (maxR - minR) * p * (1f + rmsGain)
+                                        val alpha = (1f - p).coerceIn(0f, 1f) * 0.45f
+                                        drawCircle(
+                                            color = if (idx % 2 == 0) BrandViolet.copy(alpha = alpha) else BrandBlue.copy(alpha = alpha),
+                                            radius = r,
+                                            style = Stroke(width = 4.dp.toPx())
+                                        )
                                     }
+                                } else {
+                                    drawCircle(
+                                        brush = Brush.linearGradient(GradientVoiceTheme),
+                                        radius = minR * 1.18f,
+                                        alpha = 0.16f
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(98.dp)
+                                    .shadow(16.dp, CircleShape, ambientColor = BrandViolet, spotColor = BrandBlue)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isListening) {
+                                            Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEC4899)))
+                                        } else {
+                                            Brush.linearGradient(GradientVoiceTheme)
+                                        }
+                                    )
+                                    .clickable {
+                                        if (!hasMicPermission) {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        } else if (isListening) {
+                                            onPause()
+                                        } else {
+                                            onStartOrResume()
+                                        }
+                                    }
+                                    .testTag("voice_mic_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isListening) Icons.Rounded.Pause else Icons.Rounded.Mic,
+                                    contentDescription = if (isListening) "Pause dictation" else "Start dictation",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(44.dp)
                                 )
                             }
                         }
-                    }
 
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(140.dp)) {
-                        if (isListening) {
-                            val rmsBoost = 1f + (voiceState.rmsDb / 24f)
-                            Box(
-                                modifier = Modifier
-                                    .size(120.dp)
-                                    .scale(pulseScale * rmsBoost)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                        shape = CircleShape
-                                    )
-                            )
-                        }
-                        FilledIconButton(
-                            onClick = {
-                                if (!hasMicPermission) {
-                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                } else if (isListening) {
-                                    onPause()
-                                } else {
-                                    onStartOrResume()
-                                }
+                        Text(
+                            text = when (voiceState.dictationState) {
+                                DictationState.LISTENING -> "Listening… speak naturally"
+                                DictationState.PAUSED -> "Paused — tap mic or Resume"
+                                DictationState.IDLE -> "Tap the microphone to start speaking"
                             },
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (isListening) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.primary
-                                }
-                            ),
-                            modifier = Modifier
-                                .size(92.dp)
-                                .testTag("voice_mic_button")
-                        ) {
-                            Icon(
-                                imageVector = if (isListening) Icons.Rounded.Pause else Icons.Rounded.Mic,
-                                contentDescription = if (isListening) "Pause dictation" else "Start dictation",
-                                modifier = Modifier.size(42.dp)
-                            )
-                        }
-                    }
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
 
-                    Text(
-                        text = when (voiceState.dictationState) {
-                            DictationState.LISTENING -> "Listening… speak naturally"
-                            DictationState.PAUSED -> "Dictation paused — tap mic to resume"
-                            DictationState.IDLE -> "Tap the microphone to dictate to your PC"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    if (isListening || isPaused) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (isPaused) {
-                                Button(onClick = onStartOrResume) {
+                            if (!isListening) {
+                                Button(
+                                    onClick = {
+                                        if (!hasMicPermission) {
+                                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        } else {
+                                            onStartOrResume()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Resume")
+                                    Text(if (isPaused) "Resume" else "Start")
                                 }
                             } else {
-                                OutlinedButton(onClick = onPause) {
+                                OutlinedButton(
+                                    onClick = onPause,
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
                                     Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Pause")
                                 }
                             }
-                            OutlinedButton(
-                                onClick = onStop,
-                                modifier = Modifier.testTag("voice_stop_button")
-                            ) {
-                                Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Stop")
+
+                            if (isListening || isPaused) {
+                                OutlinedButton(
+                                    onClick = onStop,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("voice_stop_button")
+                                ) {
+                                    Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Stop")
+                                }
                             }
                         }
-                    }
 
-                    AnimatedVisibility(visible = voiceState.partialTranscript.isNotBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        AnimatedVisibility(visible = voiceState.partialTranscript.isNotBlank()) {
+                            Surface(
+                                color = BrandViolet.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = voiceState.partialTranscript,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        voiceState.errorMessage?.let { err ->
                             Text(
-                                text = voiceState.partialTranscript,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(12.dp)
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
-
-                    voiceState.errorMessage?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
                 }
-            }
 
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                GlassCard(
+                    cornerRadius = 20.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -331,7 +374,7 @@ fun VoiceScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Continuous Dictation", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Keep listening across natural pauses",
+                                "Keep listening across pauses",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -347,7 +390,7 @@ fun VoiceScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-Send to PC", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Type spoken phrases immediately into active PC app",
+                                "Type spoken text straight into Word or Notepad",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -355,67 +398,76 @@ fun VoiceScreen(
                         Switch(checked = autoSendVoice, onCheckedChange = onToggleAutoSend)
                     }
                 }
-            }
 
-            Text("Punctuation & Paragraph Controls", style = MaterialTheme.typography.titleSmall)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "Period (.)" to ".",
-                    "Comma (,)" to ",",
-                    "Question (?)" to "?",
-                    "Exclaim (!)" to "!",
-                    "New Line" to "\n",
-                    "New Paragraph" to "\n\n"
-                ).forEach { (label, token) ->
-                    FilledTonalButton(
-                        onClick = { onInsertToken(token) },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Text(label)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "Period (.)" to ".",
+                        "Comma (,)" to ",",
+                        "Question (?)" to "?",
+                        "New Line" to "\n",
+                        "Paragraph" to "\n\n"
+                    ).forEach { (label, token) ->
+                        FilledTonalButton(
+                            onClick = { onInsertToken(token) },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Text(label)
+                        }
                     }
                 }
-            }
 
-            OutlinedTextField(
-                value = transcript,
-                onValueChange = onTranscriptChanged,
-                label = { Text("Recognized Transcript (Editable)") },
-                placeholder = { Text("Spoken words appear here…") },
-                minLines = 4,
-                maxLines = 8,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("voice_transcript_input")
-            )
+                GlassCard(
+                    cornerRadius = 22.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = transcript,
+                        onValueChange = onTranscriptChanged,
+                        label = { Text("Recognized Text Preview") },
+                        placeholder = { Text("Your dictated words appear here…") },
+                        minLines = 4,
+                        maxLines = 8,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("voice_transcript_input")
+                    )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onSendTranscript,
-                    enabled = transcript.isNotBlank(),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("voice_send_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Send Transcript")
-                }
-                OutlinedButton(
-                    onClick = onClearTranscript,
-                    enabled = transcript.isNotBlank()
-                ) {
-                    Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Clear")
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GradientActionButton(
+                            text = "Send to PC",
+                            icon = Icons.AutoMirrored.Rounded.Send,
+                            gradientColors = GradientVoice,
+                            enabled = transcript.isNotBlank(),
+                            onClick = onSendTranscript,
+                            height = 50.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("voice_send_button")
+                        )
+                        OutlinedButton(
+                            onClick = onClearTranscript,
+                            enabled = transcript.isNotBlank(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.height(50.dp)
+                        ) {
+                            Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear")
+                        }
+                    }
                 }
             }
         }

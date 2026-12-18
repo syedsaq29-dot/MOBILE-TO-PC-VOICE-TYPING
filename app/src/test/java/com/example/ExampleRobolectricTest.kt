@@ -2,11 +2,13 @@ package com.example
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.protocol.CryptoEngine
@@ -46,6 +48,14 @@ class ExampleRobolectricTest {
     fun bottomNavigation_switchesBetweenAllSixScreens() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_scan_qr_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_scan_lan_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_manual_pair_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("quick_keyboard_card"))
+        composeRule.onNodeWithTag("quick_keyboard_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_voice_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_list").performScrollToNode(hasTestTag("quick_scanner_card"))
+        composeRule.onNodeWithTag("quick_scanner_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("quick_pc_control_card").assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_keyboard").performClick()
         composeRule.waitForIdle()

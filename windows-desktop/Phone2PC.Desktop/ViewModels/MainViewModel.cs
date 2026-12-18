@@ -24,6 +24,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _clipboardThreshold;
     private bool _startWithWindows;
     private bool _minimizeToTray;
+    private string _keyboardActivityText = "Idle — ready for live or paragraph input";
+    private string _voiceInputStatusText = "Standby — tap Voice on Android to dictate";
+    private string _lastTargetWindowText = "Click inside Word, Notepad, Excel, or Chrome";
+    private int _selectedNavIndex;
 
     public ObservableCollection<ReceivedTextRecord> History { get; } = new();
     public ObservableCollection<string> DiagnosticsLog { get; } = new();
@@ -57,8 +61,21 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             System.Windows.Application.Current?.Dispatcher.Invoke(() =>
             {
                 _connectedDevice = device;
+                if (device == null)
+                {
+                    KeyboardActivityText = "Offline — waiting for mobile link";
+                    VoiceInputStatusText = "Standby — connect phone to start";
+                }
+                else
+                {
+                    KeyboardActivityText = "Active — ready for mobile typing";
+                    VoiceInputStatusText = "Ready — awaiting voice dictation";
+                }
                 OnPropertyChanged(nameof(IsConnected));
+                OnPropertyChanged(nameof(StatusLabel));
+                OnPropertyChanged(nameof(StatusColorHex));
                 OnPropertyChanged(nameof(ConnectionBadgeText));
+                OnPropertyChanged(nameof(ConnectedDeviceName));
                 OnPropertyChanged(nameof(ConnectedDeviceSummary));
             });
         };
@@ -70,6 +87,24 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 History.Insert(0, record);
                 while (History.Count > 200) History.RemoveAt(History.Count - 1);
                 ConfigStore.SaveHistory(History);
+
+                LastTargetWindowText = string.IsNullOrWhiteSpace(record.TargetWindow)
+                    ? "Active Windows App"
+                    : record.TargetWindow;
+
+                if (record.Source.Equals("voice", StringComparison.OrdinalIgnoreCase))
+                {
+                    VoiceInputStatusText = $"Voice typed {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
+                }
+                else if (record.Source.Equals("ocr", StringComparison.OrdinalIgnoreCase))
+                {
+                    KeyboardActivityText = $"OCR inserted {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
+                }
+                else
+                {
+                    KeyboardActivityText = $"Typed {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
+                }
+                OnPropertyChanged(nameof(TransferCountText));
             });
         };
 
@@ -91,15 +126,47 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string EncKeyBase64 => _config.EncKeyBase64;
     public bool IsConnected => _connectedDevice != null;
 
+    public string StatusLabel => IsConnected ? "Connected" : "Waiting for Phone";
+    public string StatusColorHex => IsConnected ? "#10B981" : "#EF4444";
+
+    public string ConnectedDeviceName =>
+        _connectedDevice?.DeviceName ?? "No Mobile Device Connected";
+
     public string ConnectionBadgeText =>
         _connectedDevice != null
             ? $"Connected • {_connectedDevice.DeviceName} ({_connectedDevice.Transport})"
-            : "Waiting for Android Phone…";
+            : "Ready to Pair • Scan QR Code from Android";
 
     public string ConnectedDeviceSummary =>
         _connectedDevice != null
-            ? $"{_connectedDevice.DeviceName} connected via {_connectedDevice.Transport} since {_connectedDevice.ConnectedAt:HH:mm:ss}"
-            : "No device currently connected. Scan the QR code from Phone2PC Android.";
+            ? $"Transport: {_connectedDevice.Transport} • Connected since {_connectedDevice.ConnectedAt:HH:mm:ss}"
+            : "Open Phone2PC on your Android phone and scan the QR code.";
+
+    public string TransferCountText => $"{History.Count} transferred item(s)";
+
+    public string KeyboardActivityText
+    {
+        get => _keyboardActivityText;
+        private set { _keyboardActivityText = value; OnPropertyChanged(); }
+    }
+
+    public string VoiceInputStatusText
+    {
+        get => _voiceInputStatusText;
+        private set { _voiceInputStatusText = value; OnPropertyChanged(); }
+    }
+
+    public string LastTargetWindowText
+    {
+        get => _lastTargetWindowText;
+        private set { _lastTargetWindowText = value; OnPropertyChanged(); }
+    }
+
+    public int SelectedNavIndex
+    {
+        get => _selectedNavIndex;
+        set { _selectedNavIndex = value; OnPropertyChanged(); }
+    }
 
     public BitmapImage? QrImage
     {
@@ -222,6 +289,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         History.Clear();
         ConfigStore.SaveHistory(History);
+        OnPropertyChanged(nameof(TransferCountText));
     }
 
     public void CopyPairingJsonToClipboard()

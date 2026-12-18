@@ -36,12 +36,10 @@ import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -63,12 +61,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -77,7 +77,15 @@ import coil.compose.AsyncImage
 import com.example.data.local.AppSettings
 import com.example.data.network.ConnectionUiState
 import com.example.data.ocr.OcrLanguage
+import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.ConnectionStatusPill
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GradientActionButton
+import com.example.ui.theme.BrandOrange
+import com.example.ui.theme.BrandPink
+import com.example.ui.theme.BrandViolet
+import com.example.ui.theme.GradientScanner
+import com.example.ui.theme.GradientScannerTheme
 import com.example.ui.viewmodel.ScannerUiState
 import com.example.ui.viewmodel.TextFormatStyle
 import java.io.File
@@ -154,32 +162,29 @@ fun ImageScannerScreen(
         }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 720.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+    AtmosphericBackground(accentColors = listOf(BrandOrange, BrandPink, BrandViolet)) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            ConnectionStatusPill(
-                connectionState = connectionState,
-                pcName = settings.pairedPc?.pcName
-            )
-
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ConnectionStatusPill(
+                    connectionState = connectionState,
+                    pcName = settings.pairedPc?.pcName
+                )
+
+                GlassCard(
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    borderColors = listOf(BrandOrange.copy(alpha = 0.35f), BrandViolet.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -187,7 +192,11 @@ fun ImageScannerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Document & Screenshot OCR", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Document & Screenshot OCR",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
                             Text(
                                 "${currentOcrLanguage.displayName} • ${currentOcrLanguage.engineLabel}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -197,8 +206,11 @@ fun ImageScannerScreen(
                         Box {
                             FilledTonalButton(
                                 onClick = { langMenuExpanded = true },
+                                shape = RoundedCornerShape(50),
                                 modifier = Modifier.testTag("scanner_language_button")
                             ) {
+                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text("Language")
                             }
                             DropdownMenu(
@@ -227,11 +239,16 @@ fun ImageScannerScreen(
                         }
                     }
 
+                    Spacer(Modifier.height(12.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
+                        GradientActionButton(
+                            text = "Camera",
+                            icon = Icons.Rounded.CameraAlt,
+                            gradientColors = GradientScanner,
                             onClick = {
                                 val granted = ContextCompat.checkSelfPermission(
                                     context,
@@ -250,14 +267,11 @@ fun ImageScannerScreen(
                                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
                             },
+                            height = 50.dp,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("scanner_camera_button")
-                        ) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Take Photo")
-                        }
+                        )
 
                         FilledTonalButton(
                             onClick = {
@@ -265,19 +279,23 @@ fun ImageScannerScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(50.dp)
                                 .testTag("scanner_gallery_button")
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Gallery / Docs")
+                            Text("Gallery")
                         }
                     }
 
+                    Spacer(Modifier.height(12.dp))
+
                     if (scannerState.selectedImages.isEmpty()) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = BrandOrange.copy(alpha = 0.08f),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -289,11 +307,11 @@ fun ImageScannerScreen(
                                 Icon(
                                     Icons.Rounded.DocumentScanner,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = BrandOrange,
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    "Capture a page or import multiple screenshots. Images are processed locally on your device.",
+                                    "Snap a photo or select screenshots. Text is extracted locally on your device.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -301,9 +319,10 @@ fun ImageScannerScreen(
                         }
                     } else {
                         Text(
-                            text = "${scannerState.selectedImages.size} image(s) queued in order",
+                            text = "${scannerState.selectedImages.size} image(s) ready",
                             style = MaterialTheme.typography.labelLarge
                         )
+                        Spacer(Modifier.height(8.dp))
 
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -319,7 +338,7 @@ fun ImageScannerScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(120.dp)
+                                                .height(118.dp)
                                                 .clip(RoundedCornerShape(12.dp))
                                         ) {
                                             AsyncImage(
@@ -329,7 +348,7 @@ fun ImageScannerScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             Surface(
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = BrandViolet,
                                                 shape = RoundedCornerShape(8.dp),
                                                 modifier = Modifier
                                                     .align(Alignment.TopStart)
@@ -338,7 +357,7 @@ fun ImageScannerScreen(
                                                 Text(
                                                     text = "#${index + 1}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    color = Color.White,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -388,36 +407,47 @@ fun ImageScannerScreen(
                             }
                         }
 
-                        Button(
-                            onClick = onRunOcr,
-                            enabled = !scannerState.isProcessing,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("scanner_extract_button")
-                        ) {
-                            if (scannerState.isProcessing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    if (scannerState.isDownloadingModel) {
-                                        "Downloading ${currentOcrLanguage.displayName} OCR pack…"
-                                    } else {
-                                        "Extracting Text Locally…"
-                                    }
-                                )
-                            } else {
-                                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Extract Text (${scannerState.selectedImages.size} image${if (scannerState.selectedImages.size > 1) "s" else ""})")
+                        Spacer(Modifier.height(12.dp))
+
+                        if (scannerState.isProcessing) {
+                            Surface(
+                                color = BrandViolet.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        if (scannerState.isDownloadingModel) {
+                                            "Downloading ${currentOcrLanguage.displayName} OCR pack…"
+                                        } else {
+                                            "Extracting Text Locally…"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
                             }
+                        } else {
+                            GradientActionButton(
+                                text = "Extract Text",
+                                icon = Icons.Rounded.DocumentScanner,
+                                gradientColors = GradientScannerTheme,
+                                onClick = onRunOcr,
+                                height = 52.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("scanner_extract_button")
+                            )
                         }
                     }
 
                     scannerState.errorMessage?.let { err ->
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
@@ -425,106 +455,119 @@ fun ImageScannerScreen(
                         )
                     }
                 }
-            }
 
-            if (settings.translationEnabled && settings.translationSourceCode != settings.translationTargetCode) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (settings.translationEnabled && settings.translationSourceCode != settings.translationTargetCode) {
+                    Surface(
+                        color = BrandViolet.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Sending will translate ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Sending will translate ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
-            }
 
-            OutlinedTextField(
-                value = textFieldValue,
-                onValueChange = { next ->
-                    textFieldValue = next
-                    onUpdateExtractedText(next.text)
-                },
-                label = { Text("Extracted Text (Editable)") },
-                placeholder = { Text("Extracted paragraphs appear here…") },
-                minLines = 7,
-                maxLines = 16,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp)
-                    .testTag("scanner_extracted_text_input")
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = false,
-                    onClick = {
-                        textFieldValue = textFieldValue.copy(
-                            selection = TextRange(0, textFieldValue.text.length)
-                        )
-                    },
-                    label = { Text("Select All") },
-                    leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { clipboard.setText(AnnotatedString(textFieldValue.text)) },
-                    label = { Text("Copy") },
-                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { onFormatExtractedText(TextFormatStyle.TRIM) },
-                    label = { Text("Clean Spaces") }
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = { onFormatExtractedText(TextFormatStyle.BULLET_LINES) },
-                    label = { Text("• Bullets") }
-                )
-                FilterChip(
-                    selected = false,
-                    onClick = onClearSession,
-                    label = { Text("Reset") },
-                    leadingIcon = { Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { onSendText(null) },
-                    enabled = scannerState.extractedText.isNotBlank() && !isTranslating,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("scanner_send_all_button")
+                GlassCard(
+                    cornerRadius = 22.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isTranslating) "Translating…" else "Send to PC")
-                }
+                    OutlinedTextField(
+                        value = textFieldValue,
+                        onValueChange = { next ->
+                            textFieldValue = next
+                            onUpdateExtractedText(next.text)
+                        },
+                        label = { Text("Extracted Text Editor") },
+                        placeholder = { Text("Extracted text appears here for review or editing…") },
+                        minLines = 7,
+                        maxLines = 16,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 190.dp)
+                            .testTag("scanner_extracted_text_input")
+                    )
 
-                if (selectedText.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = { onSendText(selectedText) },
-                        modifier = Modifier.testTag("scanner_send_selected_button")
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Send Selected")
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                textFieldValue = textFieldValue.copy(
+                                    selection = TextRange(0, textFieldValue.text.length)
+                                )
+                            },
+                            label = { Text("Select All") },
+                            leadingIcon = { Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { clipboard.setText(AnnotatedString(textFieldValue.text)) },
+                            label = { Text("Copy Text") },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { onFormatExtractedText(TextFormatStyle.TRIM) },
+                            label = { Text("Clean Spaces") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { onFormatExtractedText(TextFormatStyle.BULLET_LINES) },
+                            label = { Text("• Bullets") }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = onClearSession,
+                            label = { Text("Reset") },
+                            leadingIcon = { Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GradientActionButton(
+                            text = if (isTranslating) "Translating…" else "Send to PC",
+                            icon = Icons.AutoMirrored.Rounded.Send,
+                            gradientColors = GradientScannerTheme,
+                            enabled = scannerState.extractedText.isNotBlank() && !isTranslating,
+                            onClick = { onSendText(null) },
+                            height = 52.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("scanner_send_all_button")
+                        )
+
+                        if (selectedText.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { onSendText(selectedText) },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .height(52.dp)
+                                    .testTag("scanner_send_selected_button")
+                            ) {
+                                Text("Send Selected")
+                            }
+                        }
                     }
                 }
             }

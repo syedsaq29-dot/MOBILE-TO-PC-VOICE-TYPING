@@ -1,6 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +42,8 @@ import com.example.data.network.ActiveTransport
 import com.example.data.network.ConnectionStatus
 import com.example.data.network.ConnectionUiState
 import com.example.data.network.SignalQuality
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
@@ -45,6 +54,7 @@ fun ConnectionStatusPill(
     pcName: String?,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
     val dotColor by animateColorAsState(
         targetValue = when (connectionState.status) {
             ConnectionStatus.CONNECTED -> StatusGreen
@@ -54,24 +64,42 @@ fun ConnectionStatusPill(
         label = "status_dot"
     )
 
+    val pulse = rememberInfiniteTransition(label = "status_pulse")
+    val pulseScale by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = if (connectionState.status == ConnectionStatus.CONNECTED ||
+            connectionState.status == ConnectionStatus.CONNECTING ||
+            connectionState.status == ConnectionStatus.RECONNECTING
+        ) 1.6f else 1f,
+        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+        label = "pulse_scale"
+    )
+
     val statusText = when (connectionState.status) {
         ConnectionStatus.CONNECTED -> pcName ?: "PC Connected"
         ConnectionStatus.CONNECTING -> "Connecting…"
         ConnectionStatus.RECONNECTING -> "Reconnecting…"
-        ConnectionStatus.DISCONNECTED -> if (pcName != null) "$pcName • Offline" else "Not Paired"
+        ConnectionStatus.DISCONNECTED -> if (pcName != null) "$pcName • Offline" else "Not Connected"
     }
 
     val transportLabel = when (connectionState.transport) {
         ActiveTransport.LAN_DIRECT -> "Wi-Fi LAN"
         ActiveTransport.INTERNET_RELAY -> "Encrypted Relay"
-        ActiveTransport.NONE -> "Offline"
+        ActiveTransport.NONE -> "Disconnected"
     }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 1.dp
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) Color(0xFF111A33).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f),
+        border = BorderStroke(
+            1.dp,
+            if (connectionState.status == ConnectionStatus.CONNECTED) {
+                StatusGreen.copy(alpha = 0.35f)
+            } else {
+                BrandBlue.copy(alpha = 0.16f)
+            }
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -82,12 +110,21 @@ fun ConnectionStatusPill(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(18.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .scale(pulseScale)
+                            .clip(CircleShape)
+                            .background(dotColor.copy(alpha = 0.28f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Icon(
                     imageVector = Icons.Rounded.Computer,

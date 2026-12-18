@@ -51,4 +51,16 @@ public partial class MainWindow : Window
 
     private void ClearHistory_Click(object sender, RoutedEventArgs e) =>
         _viewModel.ClearHistory();
+
+    private void NavDashboard_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectedNavIndex = 0;
+
+    private void NavHistory_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectedNavIndex = 1;
+
+    private void NavSettings_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectedNavIndex = 2;
+
+    private void NavDiagnostics_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectedNavIndex = 3;
 }

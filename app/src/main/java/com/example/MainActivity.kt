@@ -4,19 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -26,6 +37,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -41,11 +53,18 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -54,6 +73,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ui.components.Phone2PcLogoMark
 import com.example.ui.navigation.HistoryRoute
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.KeyboardRoute
@@ -66,8 +86,12 @@ import com.example.ui.screens.ImageScannerScreen
 import com.example.ui.screens.KeyboardScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoiceScreen
+import com.example.ui.theme.BrandBlue
+import com.example.ui.theme.BrandCyan
+import com.example.ui.theme.BrandViolet
 import com.example.ui.theme.Phone2PcTheme
 import com.example.ui.viewmodel.Phone2PcViewModel
+import kotlinx.coroutines.delay
 
 private data class NavTab(
     val route: Any,
@@ -108,6 +132,12 @@ fun Phone2PcAppShell(
     val historyItems by viewModel.historyItems.collectAsStateWithLifecycle()
     val isTranslating by viewModel.isTranslating.collectAsStateWithLifecycle()
 
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(650)
+        showSplash = false
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         viewModel.uiMessages.collect { message ->
@@ -141,201 +171,242 @@ fun Phone2PcAppShell(
     }
 
     Phone2PcTheme(themePreference = settings.themePreference) {
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar {
-                        tabs.forEach { tab ->
-                            val selected = currentDest?.hasRoute(tab.route::class) == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                alwaysShowLabel = false,
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (!useNavRail) {
+                        NavigationBar {
+                            tabs.forEach { tab ->
+                                val selected = currentDest?.hasRoute(tab.route::class) == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { navigateTab(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    alwaysShowLabel = false,
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
                 }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useNavRail) {
-                    NavigationRail {
-                        tabs.forEach { tab ->
-                            val selected = currentDest?.hasRoute(tab.route::class) == true
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateTab(tab.route) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
-                    }
-                }
-
-                NavHost(
-                    navController = navController,
-                    startDestination = HomeRoute,
-                    modifier = Modifier.fillMaxSize()
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
                 ) {
-                    composable<HomeRoute> {
-                        HomeScreen(
-                            settings = settings,
-                            connectionState = connectionState,
-                            dashboardState = dashboardState,
-                            recentHistory = historyItems,
-                            onConnectClick = viewModel::connectToPairedPc,
-                            onDisconnectClick = viewModel::disconnectPc,
-                            onOpenQrScanner = { viewModel.setQrScannerVisible(true) },
-                            onDismissQrScanner = { viewModel.setQrScannerVisible(false) },
-                            onQrScanned = viewModel::pairFromQrContent,
-                            onOpenManualPair = { viewModel.setManualPairVisible(true) },
-                            onDismissManualPair = { viewModel.setManualPairVisible(false) },
-                            onConfirmManualPair = viewModel::pairManually,
-                            onScanLanClick = viewModel::scanLanForPcs,
-                            onRequestClearPcInput = { viewModel.setClearPcConfirmVisible(true) },
-                            onNavigateKeyboard = { navigateTab(KeyboardRoute) },
-                            onNavigateVoice = { navigateTab(VoiceRoute) },
-                            onNavigateScanner = { navigateTab(ScannerRoute) },
-                            onNavigateHistory = { navigateTab(HistoryRoute) },
-                            onResendHistory = viewModel::resendHistoryItem
-                        )
+                    if (useNavRail) {
+                        NavigationRail {
+                            tabs.forEach { tab ->
+                                val selected = currentDest?.hasRoute(tab.route::class) == true
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { navigateTab(tab.route) },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label) },
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
+                        }
                     }
 
-                    composable<KeyboardRoute> {
-                        KeyboardScreen(
-                            settings = settings,
-                            connectionState = connectionState,
-                            keyboardText = keyboardText,
-                            liveTypingEnabled = liveTypingEnabled,
-                            isTranslating = isTranslating,
-                            onTextChanged = viewModel::updateKeyboardText,
-                            onToggleLiveTyping = viewModel::toggleLiveTyping,
-                            onSendText = viewModel::sendKeyboardText,
-                            onClearLocalText = viewModel::clearLocalKeyboardText,
-                            onFormatText = viewModel::formatKeyboardText,
-                            onSendSpecialKey = viewModel::sendSpecialKey,
-                            onRequestClearPcInput = { viewModel.setClearPcConfirmVisible(true) }
-                        )
-                    }
+                    NavHost(
+                        navController = navController,
+                        startDestination = HomeRoute,
+                        enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 24 } },
+                        exitTransition = { fadeOut(tween(180)) },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        composable<HomeRoute> {
+                            HomeScreen(
+                                settings = settings,
+                                connectionState = connectionState,
+                                dashboardState = dashboardState,
+                                recentHistory = historyItems,
+                                onConnectClick = viewModel::connectToPairedPc,
+                                onDisconnectClick = viewModel::disconnectPc,
+                                onOpenQrScanner = { viewModel.setQrScannerVisible(true) },
+                                onDismissQrScanner = { viewModel.setQrScannerVisible(false) },
+                                onQrScanned = viewModel::pairFromQrContent,
+                                onOpenManualPair = { viewModel.setManualPairVisible(true) },
+                                onDismissManualPair = { viewModel.setManualPairVisible(false) },
+                                onConfirmManualPair = viewModel::pairManually,
+                                onScanLanClick = viewModel::scanLanForPcs,
+                                onRequestClearPcInput = { viewModel.setClearPcConfirmVisible(true) },
+                                onSendSpecialKey = viewModel::sendSpecialKey,
+                                onNavigateKeyboard = { navigateTab(KeyboardRoute) },
+                                onNavigateVoice = { navigateTab(VoiceRoute) },
+                                onNavigateScanner = { navigateTab(ScannerRoute) },
+                                onNavigateHistory = { navigateTab(HistoryRoute) },
+                                onResendHistory = viewModel::resendHistoryItem
+                            )
+                        }
 
-                    composable<VoiceRoute> {
-                        VoiceScreen(
-                            settings = settings,
-                            connectionState = connectionState,
-                            voiceState = voiceState,
-                            transcript = voiceTranscript,
-                            continuousDictation = continuousDictation,
-                            autoSendVoice = autoSendVoice,
-                            onSelectLanguage = viewModel::setVoiceLanguage,
-                            onStartOrResume = viewModel::startOrResumeVoice,
-                            onPause = viewModel::pauseVoice,
-                            onStop = viewModel::stopVoice,
-                            onToggleContinuous = viewModel::setContinuousDictation,
-                            onToggleAutoSend = viewModel::setAutoSendVoice,
-                            onTranscriptChanged = viewModel::updateVoiceTranscript,
-                            onInsertToken = viewModel::insertVoiceToken,
-                            onSendTranscript = viewModel::sendVoiceTranscript,
-                            onClearTranscript = viewModel::clearVoiceTranscript
-                        )
-                    }
+                        composable<KeyboardRoute> {
+                            KeyboardScreen(
+                                settings = settings,
+                                connectionState = connectionState,
+                                keyboardText = keyboardText,
+                                liveTypingEnabled = liveTypingEnabled,
+                                isTranslating = isTranslating,
+                                onTextChanged = viewModel::updateKeyboardText,
+                                onToggleLiveTyping = viewModel::toggleLiveTyping,
+                                onSendText = viewModel::sendKeyboardText,
+                                onClearLocalText = viewModel::clearLocalKeyboardText,
+                                onFormatText = viewModel::formatKeyboardText,
+                                onSendSpecialKey = viewModel::sendSpecialKey,
+                                onRequestClearPcInput = { viewModel.setClearPcConfirmVisible(true) }
+                            )
+                        }
 
-                    composable<ScannerRoute> {
-                        ImageScannerScreen(
-                            settings = settings,
-                            connectionState = connectionState,
-                            scannerState = scannerState,
-                            currentOcrLanguage = viewModel.currentOcrLanguage(),
-                            isTranslating = isTranslating,
-                            createCameraCaptureFile = viewModel::createCameraCaptureFile,
-                            onSelectOcrLanguage = viewModel::setOcrLanguage,
-                            onAddImages = viewModel::addScannedImages,
-                            onRemoveImage = viewModel::removeScannedImage,
-                            onMoveImage = viewModel::moveScannedImage,
-                            onRunOcr = viewModel::runOcrOnSelectedImages,
-                            onUpdateExtractedText = viewModel::updateExtractedText,
-                            onFormatExtractedText = viewModel::formatExtractedText,
-                            onSendText = viewModel::sendScannedText,
-                            onClearSession = viewModel::clearScannerSession
-                        )
-                    }
+                        composable<VoiceRoute> {
+                            VoiceScreen(
+                                settings = settings,
+                                connectionState = connectionState,
+                                voiceState = voiceState,
+                                transcript = voiceTranscript,
+                                continuousDictation = continuousDictation,
+                                autoSendVoice = autoSendVoice,
+                                onSelectLanguage = viewModel::setVoiceLanguage,
+                                onStartOrResume = viewModel::startOrResumeVoice,
+                                onPause = viewModel::pauseVoice,
+                                onStop = viewModel::stopVoice,
+                                onToggleContinuous = viewModel::setContinuousDictation,
+                                onToggleAutoSend = viewModel::setAutoSendVoice,
+                                onTranscriptChanged = viewModel::updateVoiceTranscript,
+                                onInsertToken = viewModel::insertVoiceToken,
+                                onSendTranscript = viewModel::sendVoiceTranscript,
+                                onClearTranscript = viewModel::clearVoiceTranscript
+                            )
+                        }
 
-                    composable<HistoryRoute> {
-                        HistoryScreen(
-                            items = historyItems,
-                            onResend = viewModel::resendHistoryItem,
-                            onDeleteItem = viewModel::deleteHistoryItem,
-                            onClearAll = viewModel::clearAllHistory
-                        )
-                    }
+                        composable<ScannerRoute> {
+                            ImageScannerScreen(
+                                settings = settings,
+                                connectionState = connectionState,
+                                scannerState = scannerState,
+                                currentOcrLanguage = viewModel.currentOcrLanguage(),
+                                isTranslating = isTranslating,
+                                createCameraCaptureFile = viewModel::createCameraCaptureFile,
+                                onSelectOcrLanguage = viewModel::setOcrLanguage,
+                                onAddImages = viewModel::addScannedImages,
+                                onRemoveImage = viewModel::removeScannedImage,
+                                onMoveImage = viewModel::moveScannedImage,
+                                onRunOcr = viewModel::runOcrOnSelectedImages,
+                                onUpdateExtractedText = viewModel::updateExtractedText,
+                                onFormatExtractedText = viewModel::formatExtractedText,
+                                onSendText = viewModel::sendScannedText,
+                                onClearSession = viewModel::clearScannerSession
+                            )
+                        }
 
-                    composable<SettingsRoute> {
-                        SettingsScreen(
-                            settings = settings,
-                            isOcrModelReady = viewModel::isOcrModelReady,
-                            onDownloadOcrModel = viewModel::downloadOcrLanguagePack,
-                            onSetTransportMode = viewModel::setTransportMode,
-                            onSetCustomRelayUrl = viewModel::setCustomRelayUrl,
-                            onSetAutoReconnect = viewModel::setAutoReconnect,
-                            onSetLiveTypingDefault = viewModel::toggleLiveTyping,
-                            onSetAppendNewline = viewModel::setAppendNewline,
-                            onSetClipboardThreshold = viewModel::setClipboardThreshold,
-                            onSetVoiceLanguage = viewModel::setVoiceLanguage,
-                            onSetOcrLanguage = viewModel::setOcrLanguage,
-                            onSetTranslationConfig = viewModel::setTranslationConfig,
-                            onSetThemePreference = viewModel::setThemePreference,
-                            onUnpairPc = viewModel::unpairPc
+                        composable<HistoryRoute> {
+                            HistoryScreen(
+                                items = historyItems,
+                                onResend = viewModel::resendHistoryItem,
+                                onDeleteItem = viewModel::deleteHistoryItem,
+                                onClearAll = viewModel::clearAllHistory
+                            )
+                        }
+
+                        composable<SettingsRoute> {
+                            SettingsScreen(
+                                settings = settings,
+                                isOcrModelReady = viewModel::isOcrModelReady,
+                                onDownloadOcrModel = viewModel::downloadOcrLanguagePack,
+                                onSetTransportMode = viewModel::setTransportMode,
+                                onSetCustomRelayUrl = viewModel::setCustomRelayUrl,
+                                onSetAutoReconnect = viewModel::setAutoReconnect,
+                                onSetLiveTypingDefault = viewModel::toggleLiveTyping,
+                                onSetAppendNewline = viewModel::setAppendNewline,
+                                onSetClipboardThreshold = viewModel::setClipboardThreshold,
+                                onSetVoiceLanguage = viewModel::setVoiceLanguage,
+                                onSetOcrLanguage = viewModel::setOcrLanguage,
+                                onSetTranslationConfig = viewModel::setTranslationConfig,
+                                onSetThemePreference = viewModel::setThemePreference,
+                                onUnpairPc = viewModel::unpairPc
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (dashboardState.showClearPcConfirm) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.setClearPcConfirmVisible(false) },
+                    title = { Text("Clear Active PC Input?") },
+                    text = { Text("This sends Ctrl+A followed by Backspace to the currently focused text field on your PC.") },
+                    confirmButton = {
+                        Button(
+                            onClick = viewModel::confirmClearPcInput,
+                            modifier = Modifier.testTag("confirm_clear_pc_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+                            Text("Confirm Clear")
+                        }
+                    },
+                    dismissButton = {
+                        OutlinedButton(onClick = { viewModel.setClearPcConfirmVisible(false) }) {
+                            Text("Cancel")
+                        }
+                    }
+                )
+            }
+
+            // Animated Splash Overlay
+            AnimatedVisibility(
+                visible = showSplash,
+                enter = fadeIn(),
+                exit = fadeOut(tween(400))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(listOf(BrandBlue, BrandViolet, BrandCyan))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Phone2PcLogoMark(size = 96.dp)
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = "Phone2PC",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Your phone. Your PC. Connected.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.9f)
                         )
                     }
                 }
             }
-        }
-
-        if (dashboardState.showClearPcConfirm) {
-            AlertDialog(
-                onDismissRequest = { viewModel.setClearPcConfirmVisible(false) },
-                title = { Text("Clear Active PC Input?") },
-                text = { Text("This sends Ctrl+A followed by Backspace to the currently focused text field on your PC.") },
-                confirmButton = {
-                    Button(
-                        onClick = viewModel::confirmClearPcInput,
-                        modifier = Modifier.testTag("confirm_clear_pc_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
-                        Text("Confirm Clear")
-                    }
-                },
-                dismissButton = {
-                    OutlinedButton(onClick = { viewModel.setClearPcConfirmVisible(false) }) {
-                        Text("Cancel")
-                    }
-                }
-            )
         }
     }
 }

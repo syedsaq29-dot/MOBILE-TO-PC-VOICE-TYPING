@@ -17,6 +17,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+SetupIconFile=..\Phone2PC.Desktop\Assets\phone2pc.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

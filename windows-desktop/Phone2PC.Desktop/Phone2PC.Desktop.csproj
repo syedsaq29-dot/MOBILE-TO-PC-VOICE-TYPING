@@ -8,12 +8,20 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Phone2PC</AssemblyName>
     <RootNamespace>Phone2PC.Desktop</RootNamespace>
+    <ApplicationIcon>Assets\phone2pc.ico</ApplicationIcon>
     <Version>1.0.0</Version>
     <Product>Phone2PC Desktop</Product>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\phone2pc_logo.png" />
+    <Content Include="Assets\phone2pc.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

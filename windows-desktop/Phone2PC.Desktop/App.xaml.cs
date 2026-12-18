@@ -52,10 +52,21 @@ public partial class App : System.Windows.Application
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitApp());
 
+        Icon trayIcon;
+        var icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "phone2pc.ico");
+        if (System.IO.File.Exists(icoPath))
+        {
+            trayIcon = new Icon(icoPath);
+        }
+        else
+        {
+            trayIcon = SystemIcons.Application;
+        }
+
         _trayIcon = new NotifyIcon
         {
             Text = "Phone2PC Desktop",
-            Icon = SystemIcons.Application,
+            Icon = trayIcon,
             Visible = true,
             ContextMenuStrip = menu
         };
