@@ -53,6 +53,7 @@ import com.example.data.ocr.TranslatorEngine
 import com.example.data.voice.VoiceDictationManager
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.GlassCard
+import com.example.ui.components.NexvoraLogoMark
 import com.example.ui.theme.BrandBlue
 import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandViolet
@@ -427,6 +428,33 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+
+                GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        NexvoraLogoMark(size = 44.dp)
+                        Column {
+                            Text(
+                                "About NEXVORA",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Connect Beyond Limits. • v1.0.0",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "NEXVORA connects your Android device to NEXVORA Desktop over encrypted WebSockets with real-time typing, voice dictation, and offline ML Kit + Tesseract OCR.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

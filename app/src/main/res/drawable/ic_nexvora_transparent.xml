@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Left and Diagonal Geometric N Pillar -->
+    <path
+        android:strokeWidth="8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M22,74 L22,22 L74,74 L74,22">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="18"
+                android:startY="74"
+                android:endX="78"
+                android:endY="22">
+                <item android:color="#FF1769FF" android:offset="0.0" />
+                <item android:color="#FF8055FF" android:offset="0.5" />
+                <item android:color="#FF20C9E8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Wireless Signal Arcs Integrated Above Diagonal -->
+    <path
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M37,32 C44,24 56,24 63,32">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="37"
+                android:startY="32"
+                android:endX="63"
+                android:endY="32">
+                <item android:color="#FF8055FF" android:offset="0.0" />
+                <item android:color="#FF20C9E8" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M43,40 C47,36 53,36 57,40"
+        android:strokeColor="#FF20C9E8" />
+    <!-- Connectivity Nodes -->
+    <path
+        android:fillColor="#FF1769FF"
+        android:pathData="M22,74m-5,0a5,5 0 1,1 10,0a5,5 0 1,1 -10,0" />
+    <path
+        android:fillColor="#FF20C9E8"
+        android:pathData="M74,22m-5,0a5,5 0 1,1 10,0a5,5 0 1,1 -10,0" />
+</vector>

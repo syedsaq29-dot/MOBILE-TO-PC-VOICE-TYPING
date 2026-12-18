@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AppSettings
+import com.example.data.network.ConnectionStatus
 import com.example.data.network.ConnectionUiState
 import com.example.data.protocol.ProtocolKeys
 import com.example.ui.components.AtmosphericBackground
@@ -68,6 +69,9 @@ import com.example.ui.theme.BrandCyan
 import com.example.ui.theme.BrandViolet
 import com.example.ui.theme.GradientKeyboard
 import com.example.ui.theme.GradientPrimaryCta
+import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.TextFormatStyle
 
 @Composable
@@ -196,6 +200,40 @@ fun KeyboardScreen(
                             .heightIn(min = 190.dp)
                             .testTag("keyboard_text_input")
                     )
+
+                    val deliveryColor = when {
+                        connectionState.pcTypingPaused -> StatusAmber
+                        connectionState.status == ConnectionStatus.CONNECTED -> StatusGreen
+                        connectionState.status == ConnectionStatus.CONNECTING ||
+                            connectionState.status == ConnectionStatus.RECONNECTING -> StatusAmber
+                        else -> StatusRed
+                    }
+                    val deliveryLabel = when {
+                        connectionState.pcTypingPaused -> "Delivery Paused on PC"
+                        connectionState.status == ConnectionStatus.CONNECTED && liveTypingEnabled ->
+                            "Delivery: Live Streaming to PC"
+                        connectionState.status == ConnectionStatus.CONNECTED ->
+                            "Delivery: Ready (${connectionState.activePcWindow.ifBlank { "Active App" }})"
+                        connectionState.status == ConnectionStatus.CONNECTING -> "Delivery: Connecting to PC…"
+                        connectionState.status == ConnectionStatus.RECONNECTING -> "Delivery: Reconnecting…"
+                        else -> "Delivery: Offline (Messages queued safely)"
+                    }
+                    androidx.compose.material3.Surface(
+                        color = deliveryColor.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .testTag("keyboard_delivery_status")
+                    ) {
+                        Text(
+                            text = deliveryLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = deliveryColor,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
 
                     Spacer(Modifier.size(12.dp))
 

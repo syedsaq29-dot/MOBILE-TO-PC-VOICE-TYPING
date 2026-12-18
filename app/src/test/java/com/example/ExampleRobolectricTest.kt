@@ -28,9 +28,9 @@ class ExampleRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun appName_matchesPhone2PC() {
+    fun appName_matchesNexvora() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Phone2PC", context.getString(R.string.app_name))
+        assertEquals("NEXVORA", context.getString(R.string.app_name))
     }
 
     @Test
@@ -60,6 +60,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_keyboard").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("keyboard_text_input").performScrollTo().performTextInput("Hello Notepad")
+        composeRule.onNodeWithTag("keyboard_delivery_status").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("keyboard_send_button").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_voice").performClick()

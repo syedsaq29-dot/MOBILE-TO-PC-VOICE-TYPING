@@ -87,7 +87,7 @@ fun QrScannerDialog(
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var statusMessage by remember { mutableStateOf("Point your camera at the QR code on Phone2PC Desktop") }
+    var statusMessage by remember { mutableStateOf("Point your camera at the QR code on NEXVORA Desktop") }
     var handled by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -193,7 +193,7 @@ fun QrScannerDialog(
                                                         if (onQrScanned(qrValue)) {
                                                             handled = true
                                                         } else {
-                                                            statusMessage = "QR detected, but not a valid Phone2PC code"
+                                                            statusMessage = "QR detected, but not a valid NEXVORA code"
                                                         }
                                                     }
                                                 }

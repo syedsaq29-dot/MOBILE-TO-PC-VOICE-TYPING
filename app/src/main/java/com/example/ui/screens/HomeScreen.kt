@@ -33,12 +33,12 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.Power
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.SelectAll
@@ -47,7 +47,9 @@ import androidx.compose.material.icons.rounded.WifiFind
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -79,16 +83,16 @@ import com.example.ui.components.FeatureGradientCard
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientActionButton
 import com.example.ui.components.ManualPairDialog
-import com.example.ui.components.Phone2PcLogoMark
+import com.example.ui.components.NexvoraLogoMark
 import com.example.ui.components.QrScannerDialog
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandViolet
+import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.GradientControl
 import com.example.ui.theme.GradientKeyboard
 import com.example.ui.theme.GradientPrimaryCta
 import com.example.ui.theme.GradientScanner
 import com.example.ui.theme.GradientVoice
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.RoyalViolet
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
@@ -123,7 +127,7 @@ fun HomeScreen(
     val isConnecting = connectionState.status == ConnectionStatus.CONNECTING ||
         connectionState.status == ConnectionStatus.RECONNECTING
 
-    var showPcControlSheet by remember { mutableStateOf(false) }
+    var showConnectionManagerSheet by remember { mutableStateOf(false) }
 
     val statusColor by animateColorAsState(
         targetValue = when (connectionState.status) {
@@ -135,13 +139,13 @@ fun HomeScreen(
     )
 
     val statusLabel = when (connectionState.status) {
-        ConnectionStatus.CONNECTED -> "Online"
-        ConnectionStatus.CONNECTING -> "Connecting"
-        ConnectionStatus.RECONNECTING -> "Reconnecting"
+        ConnectionStatus.CONNECTED -> "Connected"
+        ConnectionStatus.CONNECTING -> "Connecting…"
+        ConnectionStatus.RECONNECTING -> "Reconnecting…"
         ConnectionStatus.DISCONNECTED -> "Disconnected"
     }
 
-    AtmosphericBackground(accentColors = listOf(BrandBlue, BrandViolet, BrandCyan)) {
+    AtmosphericBackground(accentColors = listOf(ElectricBlue, RoyalViolet, NeonCyan)) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -166,15 +170,15 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Phone2PcLogoMark(size = 48.dp)
+                            NexvoraLogoMark(size = 48.dp)
                             Column {
                                 Text(
-                                    text = "Welcome to Phone2PC",
+                                    text = "Welcome to Nexvora.",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Your phone. Your PC. Connected.",
+                                    text = "Connect Beyond Limits.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -207,27 +211,45 @@ fun HomeScreen(
                     }
                 }
 
-                // Premium Connection Card
+                // Premium PC Connection Hero Card
                 item {
                     GlassCard(
                         cornerRadius = 26.dp,
                         contentPadding = PaddingValues(16.dp),
                         borderColors = if (isConnected) {
-                            listOf(StatusGreen.copy(alpha = 0.45f), BrandCyan.copy(alpha = 0.35f))
+                            listOf(StatusGreen.copy(alpha = 0.48f), NeonCyan.copy(alpha = 0.42f))
                         } else {
-                            listOf(BrandBlue.copy(alpha = 0.25f), BrandViolet.copy(alpha = 0.25f))
+                            listOf(ElectricBlue.copy(alpha = 0.28f), RoyalViolet.copy(alpha = 0.28f))
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_connect_hero_1797607842655),
-                            contentDescription = "Phone2PC wireless bridge illustration",
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(132.dp)
+                                .height(136.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                        )
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_nexvora_connect_1797609268948),
+                                contentDescription = "NEXVORA smartphone to PC wireless bridge",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                color = Color(0xCC111827),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = if (isConnected) "AES-256 Encrypted" else "Pair via QR or Wi-Fi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
 
                         Spacer(Modifier.height(14.dp))
 
@@ -238,18 +260,19 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = pairedPc?.pcName ?: "Ready to Pair Your PC",
+                                    text = pairedPc?.pcName ?: "No PC Connected",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                                 val sub = when {
                                     isConnected -> {
-                                        val win = connectionState.activePcWindow.ifBlank { "Active Windows app" }
+                                        val win = connectionState.activePcWindow.ifBlank { "Active Windows App" }
                                         val ms = connectionState.latencyMs?.let { " • ${it}ms" }.orEmpty()
                                         "Typing into: $win$ms"
                                     }
-                                    pairedPc != null -> connectionState.lastError ?: "Tap Connect PC to resume your session"
-                                    else -> "Scan the QR code in Phone2PC Desktop"
+                                    isConnecting -> "Establishing encrypted tunnel to ${pairedPc?.pcName ?: "PC"}…"
+                                    pairedPc != null -> connectionState.lastError ?: "Tap Connect PC to resume session"
+                                    else -> "Scan the QR code in NEXVORA Desktop"
                                 }
                                 Text(
                                     text = sub,
@@ -259,9 +282,18 @@ fun HomeScreen(
                             }
                         }
 
+                        if (isConnecting) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50)),
+                                color = NeonCyan
+                            )
+                        }
+
                         Spacer(Modifier.height(14.dp))
 
-                        // Primary Connect / Scan QR Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -295,7 +327,7 @@ fun HomeScreen(
                             }
 
                             GradientActionButton(
-                                text = "Scan QR Code",
+                                text = "Scan PC QR",
                                 icon = Icons.Rounded.QrCodeScanner,
                                 gradientColors = if (pairedPc == null) GradientPrimaryCta else GradientControl,
                                 onClick = onOpenQrScanner,
@@ -308,7 +340,6 @@ fun HomeScreen(
 
                         Spacer(Modifier.height(8.dp))
 
-                        // Simple Secondary Wi-Fi & Manual Connection Row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,7 +356,7 @@ fun HomeScreen(
                                     Icon(Icons.Rounded.WifiFind, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                Text("Find PC on Wi-Fi")
+                                Text("Wi-Fi Discovery")
                             }
 
                             TextButton(
@@ -334,7 +365,7 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Manual Connection")
+                                Text("Manual Pairing")
                             }
                         }
                     }
@@ -386,7 +417,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Four Large Colorful Feature Cards
+                // Four Large NEXVORA Feature Cards
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -394,7 +425,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             FeatureGradientCard(
-                                title = "Keyboard",
+                                title = "Smart Keyboard",
                                 subtitle = "Type from your phone to PC.",
                                 icon = Icons.Rounded.Keyboard,
                                 gradientColors = GradientKeyboard,
@@ -404,7 +435,7 @@ fun HomeScreen(
                                     .testTag("quick_keyboard_card")
                             )
                             FeatureGradientCard(
-                                title = "Voice to Text",
+                                title = "Voice Assistant",
                                 subtitle = "Speak and instantly type.",
                                 icon = Icons.Rounded.Mic,
                                 gradientColors = GradientVoice,
@@ -420,8 +451,8 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             FeatureGradientCard(
-                                title = "Image to Text",
-                                subtitle = "Scan documents and send to PC.",
+                                title = "Smart Scanner",
+                                subtitle = "Scan documents and send text to PC.",
                                 icon = Icons.Rounded.DocumentScanner,
                                 gradientColors = GradientScanner,
                                 onClick = onNavigateScanner,
@@ -430,11 +461,11 @@ fun HomeScreen(
                                     .testTag("quick_scanner_card")
                             )
                             FeatureGradientCard(
-                                title = "PC Control",
-                                subtitle = "Control typing and keyboard actions.",
-                                icon = Icons.Rounded.Monitor,
+                                title = "PC Connection",
+                                subtitle = "Connect and manage your devices.",
+                                icon = Icons.Rounded.Devices,
                                 gradientColors = GradientControl,
-                                onClick = { showPcControlSheet = true },
+                                onClick = { showConnectionManagerSheet = true },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("quick_pc_control_card")
@@ -446,23 +477,112 @@ fun HomeScreen(
         }
     }
 
-    if (showPcControlSheet) {
-        ModalBottomSheet(onDismissRequest = { showPcControlSheet = false }) {
+    if (showConnectionManagerSheet) {
+        ModalBottomSheet(onDismissRequest = { showConnectionManagerSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NexvoraLogoMark(size = 38.dp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PC Connection & Control",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = pairedPc?.pcName?.let { "$it • $statusLabel" } ?: "Not paired yet",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = statusColor
+                        )
+                    }
+                }
+
+                if (isConnecting) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(50)),
+                        color = NeonCyan
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GradientActionButton(
+                        text = "Scan PC QR",
+                        icon = Icons.Rounded.QrCodeScanner,
+                        gradientColors = GradientPrimaryCta,
+                        onClick = {
+                            showConnectionManagerSheet = false
+                            onOpenQrScanner()
+                        },
+                        height = 48.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            onScanLanClick()
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.WifiFind, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Wi-Fi Scan")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            showConnectionManagerSheet = false
+                            onOpenManualPair()
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Manual Pair")
+                    }
+
+                    if (pairedPc != null) {
+                        OutlinedButton(
+                            onClick = if (isConnected || isConnecting) onDisconnectClick else onConnectClick,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                if (isConnected || isConnecting) Icons.Rounded.LinkOff else Icons.Rounded.Power,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isConnected || isConnecting) "Disconnect" else "Connect")
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
                 Text(
-                    text = "PC Remote Control",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Send instant keyboard actions to the active window on your Windows PC.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Quick PC Actions",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 Row(
@@ -506,7 +626,7 @@ fun HomeScreen(
                         onSendSpecialKey(ProtocolKeys.PASTE)
                     }
                     ControlActionPill("Clear PC", Icons.Rounded.DeleteSweep, Modifier.weight(1f)) {
-                        showPcControlSheet = false
+                        showConnectionManagerSheet = false
                         onRequestClearPcInput()
                     }
                 }

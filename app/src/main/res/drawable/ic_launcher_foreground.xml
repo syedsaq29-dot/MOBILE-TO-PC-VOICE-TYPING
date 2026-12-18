@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/phone2pc_logo_v2_1797607842894"
+        android:drawable="@drawable/nexvora_logo_1797609268228"
         android:gravity="center" />
 </layer-list>

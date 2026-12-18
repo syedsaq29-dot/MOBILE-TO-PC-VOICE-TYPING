@@ -1,4 +1,4 @@
-name: Build Phone2PC Android APK
+name: Build NEXVORA Android APK
 
 on:
   push:
@@ -37,8 +37,8 @@ jobs:
       - name: Build Debug APK (Installable on Android)
         run: ./gradlew :app:assembleDebug
 
-      - name: Upload Phone2PC Android APK
+      - name: Upload NEXVORA Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: Phone2PC-Android-APK
+          name: NEXVORA-Android-APK
           path: app/build/outputs/apk/debug/*.apk

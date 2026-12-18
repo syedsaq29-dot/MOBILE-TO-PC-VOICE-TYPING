@@ -1,7 +1,7 @@
 {
-  "name": "phone2pc-relay",
+  "name": "nexvora-relay",
   "version": "1.0.0",
-  "description": "Zero-knowledge encrypted WebSocket relay for Phone2PC across different networks",
+  "description": "Zero-knowledge encrypted WebSocket relay for NEXVORA across different networks",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

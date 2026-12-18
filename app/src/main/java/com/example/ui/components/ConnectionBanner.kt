@@ -91,13 +91,13 @@ fun ConnectionStatusPill(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = if (isDark) Color(0xFF111A33).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f),
+        color = if (isDark) Color(0xFF111827).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.94f),
         border = BorderStroke(
             1.dp,
             if (connectionState.status == ConnectionStatus.CONNECTED) {
-                StatusGreen.copy(alpha = 0.35f)
+                StatusGreen.copy(alpha = 0.38f)
             } else {
-                BrandBlue.copy(alpha = 0.16f)
+                BrandBlue.copy(alpha = 0.18f)
             }
         )
     ) {

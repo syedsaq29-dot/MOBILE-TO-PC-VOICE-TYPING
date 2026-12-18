@@ -23,6 +23,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Phone2PC"
+rootProject.name = "NEXVORA"
 
 include(":app")

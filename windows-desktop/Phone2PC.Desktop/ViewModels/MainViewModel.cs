@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Windows;
 using System.Windows.Media.Imaging;
 using Phone2PC.Core.Networking;
 using Phone2PC.Core.Security;
@@ -24,8 +23,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _clipboardThreshold;
     private bool _startWithWindows;
     private bool _minimizeToTray;
-    private string _keyboardActivityText = "Idle — ready for live or paragraph input";
+    private string _keyboardActivityText = "Idle — ready for live or full-text input";
     private string _voiceInputStatusText = "Standby — tap Voice on Android to dictate";
+    private string _scannerActivityText = "Ready — scan documents on Android to insert text";
     private string _lastTargetWindowText = "Click inside Word, Notepad, Excel, or Chrome";
     private int _selectedNavIndex;
 
@@ -63,13 +63,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 _connectedDevice = device;
                 if (device == null)
                 {
-                    KeyboardActivityText = "Offline — waiting for mobile link";
-                    VoiceInputStatusText = "Standby — connect phone to start";
+                    KeyboardActivityText = "Offline — waiting for NEXVORA mobile link";
+                    VoiceInputStatusText = "Standby — connect phone to dictate";
+                    ScannerActivityText = "Standby — connect phone to receive scans";
                 }
                 else
                 {
-                    KeyboardActivityText = "Active — ready for mobile typing";
+                    KeyboardActivityText = "Active — ready for mobile keyboard typing";
                     VoiceInputStatusText = "Ready — awaiting voice dictation";
+                    ScannerActivityText = "Ready — awaiting scanned OCR text";
                 }
                 OnPropertyChanged(nameof(IsConnected));
                 OnPropertyChanged(nameof(StatusLabel));
@@ -94,11 +96,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
                 if (record.Source.Equals("voice", StringComparison.OrdinalIgnoreCase))
                 {
-                    VoiceInputStatusText = $"Voice typed {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
+                    VoiceInputStatusText = $"Dictated {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
                 }
                 else if (record.Source.Equals("ocr", StringComparison.OrdinalIgnoreCase))
                 {
-                    KeyboardActivityText = $"OCR inserted {record.Text.Length} chars at {record.Timestamp:HH:mm:ss}";
+                    ScannerActivityText = $"Scanned {record.Text.Length} chars inserted at {record.Timestamp:HH:mm:ss}";
                 }
                 else
                 {
@@ -124,6 +126,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public int Port => _config.Port;
     public string AuthToken => _config.Token;
     public string EncKeyBase64 => _config.EncKeyBase64;
+    public string MaskedAuthToken => _config.Token.Length >= 8
+        ? $"{_config.Token[..4]}••••••••••••{_config.Token[^4..]}"
+        : "Configured";
     public bool IsConnected => _connectedDevice != null;
 
     public string StatusLabel => IsConnected ? "Connected" : "Waiting for Phone";
@@ -135,12 +140,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string ConnectionBadgeText =>
         _connectedDevice != null
             ? $"Connected • {_connectedDevice.DeviceName} ({_connectedDevice.Transport})"
-            : "Ready to Pair • Scan QR Code from Android";
+            : "Connect Beyond Limits. • Scan QR Code from NEXVORA Mobile";
 
     public string ConnectedDeviceSummary =>
         _connectedDevice != null
             ? $"Transport: {_connectedDevice.Transport} • Connected since {_connectedDevice.ConnectedAt:HH:mm:ss}"
-            : "Open Phone2PC on your Android phone and scan the QR code.";
+            : "Open NEXVORA on your Android phone and scan the pairing QR code.";
 
     public string TransferCountText => $"{History.Count} transferred item(s)";
 
@@ -154,6 +159,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _voiceInputStatusText;
         private set { _voiceInputStatusText = value; OnPropertyChanged(); }
+    }
+
+    public string ScannerActivityText
+    {
+        get => _scannerActivityText;
+        private set { _scannerActivityText = value; OnPropertyChanged(); }
     }
 
     public string LastTargetWindowText
@@ -276,6 +287,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _config.EncKeyBase64 = CryptoService.GenerateKeyBase64();
         ConfigStore.SaveConfig(_config);
         OnPropertyChanged(nameof(AuthToken));
+        OnPropertyChanged(nameof(MaskedAuthToken));
         OnPropertyChanged(nameof(EncKeyBase64));
         ApplyConfigAndRestartServer();
     }

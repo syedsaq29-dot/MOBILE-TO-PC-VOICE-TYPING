@@ -58,9 +58,12 @@ public partial class MainWindow : Window
     private void NavHistory_Click(object sender, RoutedEventArgs e) =>
         _viewModel.SelectedNavIndex = 1;
 
-    private void NavSettings_Click(object sender, RoutedEventArgs e) =>
+    private void NavDeviceSettings_Click(object sender, RoutedEventArgs e) =>
         _viewModel.SelectedNavIndex = 2;
 
-    private void NavDiagnostics_Click(object sender, RoutedEventArgs e) =>
+    private void NavSecuritySettings_Click(object sender, RoutedEventArgs e) =>
         _viewModel.SelectedNavIndex = 3;
+
+    private void NavDiagnostics_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectedNavIndex = 4;
 }

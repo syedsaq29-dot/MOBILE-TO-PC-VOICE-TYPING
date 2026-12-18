@@ -200,7 +200,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     fun pairFromQrContent(rawQr: String): Boolean {
         val payload = runCatching { json.decodeFromString<PairingPayload>(rawQr.trim()) }.getOrNull()
         if (payload == null || payload.token.isBlank() || payload.encKey.isBlank()) {
-            _uiMessages.tryEmit("Invalid Phone2PC QR code")
+            _uiMessages.tryEmit("Invalid NEXVORA QR code")
             return false
         }
         viewModelScope.launch {
@@ -267,7 +267,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
             val pcs = lanDiscovery.discoverPcs()
             _dashboardState.update { it.copy(discoveredPcs = pcs, isScanningLan = false) }
             if (pcs.isEmpty()) {
-                _uiMessages.tryEmit("No Phone2PC Desktop found on current Wi-Fi")
+                _uiMessages.tryEmit("No NEXVORA Desktop found on current Wi-Fi")
             }
         }
     }

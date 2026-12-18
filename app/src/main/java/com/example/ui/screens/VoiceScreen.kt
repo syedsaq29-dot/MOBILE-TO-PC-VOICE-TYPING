@@ -172,7 +172,7 @@ fun VoiceScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Phone2PC uses your microphone solely for speech-to-text dictation. Audio is never stored.",
+                            "NEXVORA uses your microphone solely for speech-to-text dictation. Audio is never stored.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

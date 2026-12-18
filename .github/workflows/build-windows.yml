@@ -1,4 +1,4 @@
-name: Build Phone2PC Windows Installer
+name: Build NEXVORA Windows Installer
 
 on:
   push:
@@ -37,16 +37,16 @@ jobs:
             -p:PublishSingleFile=false `
             -o publish
 
-      - name: Build Windows Installer (Phone2PC-Setup.exe) with Inno Setup
+      - name: Build Windows Installer (NEXVORA-Setup.exe) with Inno Setup
         working-directory: windows-desktop
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Phone2PC.iss
 
-      - name: Upload Phone2PC Windows Installer & Portable App
+      - name: Upload NEXVORA Windows Installer & Portable App
         uses: actions/upload-artifact@v4
         with:
-          name: Phone2PC-Windows-Installer
+          name: NEXVORA-Windows-Installer
           path: |
-            windows-desktop/installer/output/Phone2PC-Setup.exe
+            windows-desktop/installer/output/NEXVORA-Setup.exe
             windows-desktop/publish/**

@@ -16,12 +16,12 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, "Phone2PCDesktopSingleInstance", out bool createdNew);
+        _singleInstanceMutex = new Mutex(true, "NexvoraDesktopSingleInstance", out bool createdNew);
         if (!createdNew)
         {
             System.Windows.MessageBox.Show(
-                "Phone2PC Desktop is already running in the system tray.",
-                "Phone2PC",
+                "NEXVORA Desktop is already running in the system tray.",
+                "NEXVORA Desktop",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information
             );
@@ -44,16 +44,16 @@ public partial class App : System.Windows.Application
     private void SetupTrayIcon()
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Open Phone2PC Dashboard", null, (_, _) => ShowMainWindow());
+        menu.Items.Add("Open NEXVORA Dashboard", null, (_, _) => ShowMainWindow());
         menu.Items.Add("Pause / Resume Typing", null, (_, _) =>
         {
             if (_viewModel != null) _viewModel.IsTypingPaused = !_viewModel.IsTypingPaused;
         });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => ExitApp());
+        menu.Items.Add("Exit NEXVORA", null, (_, _) => ExitApp());
 
         Icon trayIcon;
-        var icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "phone2pc.ico");
+        var icoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "nexvora.ico");
         if (System.IO.File.Exists(icoPath))
         {
             trayIcon = new Icon(icoPath);
@@ -65,7 +65,7 @@ public partial class App : System.Windows.Application
 
         _trayIcon = new NotifyIcon
         {
-            Text = "Phone2PC Desktop",
+            Text = "NEXVORA Desktop — Connect Beyond Limits.",
             Icon = trayIcon,
             Visible = true,
             ContextMenuStrip = menu

@@ -24,9 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,21 +49,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandViolet
+import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MidnightNavy
+import com.example.ui.theme.MidnightNavyDeep
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoyalViolet
+import com.example.ui.theme.SoftGrey
 
 @Composable
 fun AtmosphericBackground(
     modifier: Modifier = Modifier,
-    accentColors: List<Color> = listOf(BrandBlue, BrandViolet, BrandCyan),
+    accentColors: List<Color> = listOf(ElectricBlue, RoyalViolet, NeonCyan),
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-    val baseBg = if (isDark) Color(0xFF070B19) else Color(0xFFF6F8FF)
-    val glowAlphaTop = if (isDark) 0.24f else 0.14f
-    val glowAlphaBottom = if (isDark) 0.18f else 0.10f
+    val baseBg = if (isDark) MidnightNavyDeep else SoftGrey
+    val glowAlphaTop = if (isDark) 0.22f else 0.11f
+    val glowAlphaBottom = if (isDark) 0.16f else 0.08f
 
     Box(
         modifier = modifier
@@ -75,22 +77,22 @@ fun AtmosphericBackground(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(accentColors[0].copy(alpha = glowAlphaTop), Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.08f),
+                        center = Offset(size.width * 0.14f, size.height * 0.08f),
                         radius = size.maxDimension * 0.55f
                     )
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(accentColors.getOrElse(1) { BrandViolet }.copy(alpha = glowAlphaTop), Color.Transparent),
+                        colors = listOf(accentColors.getOrElse(1) { RoyalViolet }.copy(alpha = glowAlphaTop), Color.Transparent),
                         center = Offset(size.width * 0.90f, size.height * 0.22f),
                         radius = size.maxDimension * 0.50f
                     )
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(accentColors.getOrElse(2) { BrandCyan }.copy(alpha = glowAlphaBottom), Color.Transparent),
+                        colors = listOf(accentColors.getOrElse(2) { NeonCyan }.copy(alpha = glowAlphaBottom), Color.Transparent),
                         center = Offset(size.width * 0.50f, size.height * 0.88f),
-                        radius = size.maxDimension * 0.60f
+                        radius = size.maxDimension * 0.58f
                     )
                 )
             },
@@ -108,14 +110,14 @@ fun GlassCard(
 ) {
     val isDark = LocalIsDarkTheme.current
     val containerColor = if (isDark) {
-        Color(0xFF111A33).copy(alpha = 0.82f)
+        MidnightNavy.copy(alpha = 0.86f)
     } else {
-        Color.White.copy(alpha = 0.88f)
+        PureWhite.copy(alpha = 0.94f)
     }
     val defaultBorder = if (isDark) {
-        listOf(Color.White.copy(alpha = 0.14f), BrandViolet.copy(alpha = 0.25f))
+        listOf(PureWhite.copy(alpha = 0.12f), RoyalViolet.copy(alpha = 0.28f))
     } else {
-        listOf(Color.White.copy(alpha = 0.95f), BrandBlue.copy(alpha = 0.15f))
+        listOf(PureWhite, ElectricBlue.copy(alpha = 0.14f))
     }
 
     Surface(
@@ -123,8 +125,8 @@ fun GlassCard(
             .shadow(
                 elevation = if (isDark) 8.dp else 10.dp,
                 shape = RoundedCornerShape(cornerRadius),
-                ambientColor = BrandBlue.copy(alpha = 0.12f),
-                spotColor = BrandViolet.copy(alpha = 0.14f)
+                ambientColor = ElectricBlue.copy(alpha = 0.10f),
+                spotColor = RoyalViolet.copy(alpha = 0.12f)
             ),
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
@@ -181,11 +183,11 @@ fun GradientActionButton(
             .background(Brush.horizontalGradient(effectiveColors))
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White),
+                indication = ripple(color = PureWhite),
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -196,7 +198,7 @@ fun GradientActionButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (enabled) PureWhite else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -205,7 +207,7 @@ fun GradientActionButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (enabled) PureWhite else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -244,12 +246,12 @@ fun FeatureGradientCard(
             .background(Brush.linearGradient(gradientColors))
             .border(
                 width = 1.dp,
-                color = Color.White.copy(alpha = 0.28f),
+                color = PureWhite.copy(alpha = 0.28f),
                 shape = RoundedCornerShape(24.dp)
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White),
+                indication = ripple(color = PureWhite),
                 onClick = onClick
             )
             .padding(18.dp)
@@ -262,13 +264,13 @@ fun FeatureGradientCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    .background(Color.White.copy(alpha = 0.22f)),
+                    .background(PureWhite.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = PureWhite,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -277,12 +279,12 @@ fun FeatureGradientCard(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = PureWhite
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.90f),
+                    color = PureWhite.copy(alpha = 0.92f),
                     minLines = 2
                 )
             }
@@ -291,17 +293,29 @@ fun FeatureGradientCard(
 }
 
 @Composable
-fun Phone2PcLogoMark(
+fun NexvoraLogoMark(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
     Image(
-        painter = painterResource(id = R.drawable.phone2pc_logo_v2_1797607842894),
-        contentDescription = "Phone2PC logo",
+        painter = painterResource(id = R.drawable.nexvora_logo_1797609268228),
+        contentDescription = "NEXVORA logo",
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+    )
+}
+
+@Composable
+fun NexvoraTransparentMark(
+    size: Dp = 64.dp,
+    modifier: Modifier = Modifier
+) {
+    Image(
+        painter = painterResource(id = R.drawable.ic_nexvora_transparent),
+        contentDescription = "NEXVORA N monogram",
+        modifier = modifier.size(size)
     )
 }

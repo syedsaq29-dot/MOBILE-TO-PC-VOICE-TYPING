@@ -13,7 +13,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("Phone2PC Encrypted Relay Server\n");
+  res.end("NEXVORA Encrypted Relay Server — Connect Beyond Limits.\n");
 });
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 512 * 1024 });
@@ -71,5 +71,5 @@ wss.on("connection", (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Phone2PC Relay listening on port ${PORT} (WebSocket path /ws)`);
+  console.log(`NEXVORA Relay listening on port ${PORT} (WebSocket path /ws)`);
 });

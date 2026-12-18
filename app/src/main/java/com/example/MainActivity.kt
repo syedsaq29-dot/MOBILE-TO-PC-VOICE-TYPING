@@ -5,6 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -37,6 +43,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -58,6 +65,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,7 +84,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.ui.components.Phone2PcLogoMark
+import com.example.ui.components.NexvoraLogoMark
 import com.example.ui.navigation.HistoryRoute
 import com.example.ui.navigation.HomeRoute
 import com.example.ui.navigation.KeyboardRoute
@@ -86,10 +97,12 @@ import com.example.ui.screens.ImageScannerScreen
 import com.example.ui.screens.KeyboardScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoiceScreen
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandViolet
-import com.example.ui.theme.Phone2PcTheme
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.MidnightNavy
+import com.example.ui.theme.MidnightNavyDeep
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NexvoraTheme
+import com.example.ui.theme.RoyalViolet
 import com.example.ui.viewmodel.Phone2PcViewModel
 import kotlinx.coroutines.delay
 
@@ -109,13 +122,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val useNavRail = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
-            Phone2PcAppShell(useNavRail = useNavRail)
+            NexvoraAppShell(useNavRail = useNavRail)
         }
     }
 }
 
 @Composable
-fun Phone2PcAppShell(
+fun NexvoraAppShell(
     useNavRail: Boolean,
     viewModel: Phone2PcViewModel = viewModel()
 ) {
@@ -133,10 +146,17 @@ fun Phone2PcAppShell(
     val isTranslating by viewModel.isTranslating.collectAsStateWithLifecycle()
 
     var showSplash by remember { mutableStateOf(true) }
+    var splashReveal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        splashReveal = true
         delay(650)
         showSplash = false
     }
+    val splashScale by animateFloatAsState(
+        targetValue = if (splashReveal) 1f else 0.82f,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "splash_logo_scale"
+    )
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -170,7 +190,7 @@ fun Phone2PcAppShell(
         }
     }
 
-    Phone2PcTheme(themePreference = settings.themePreference) {
+    NexvoraTheme(themePreference = settings.themePreference) {
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
                 contentWindowInsets = WindowInsets.safeDrawing,
@@ -180,13 +200,19 @@ fun Phone2PcAppShell(
                         NavigationBar {
                             tabs.forEach { tab ->
                                 val selected = currentDest?.hasRoute(tab.route::class) == true
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (selected) 1.12f else 1.0f,
+                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    label = "nav_icon_scale_${tab.testTag}"
+                                )
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { navigateTab(tab.route) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
+                                            contentDescription = tab.label,
+                                            modifier = Modifier.scale(iconScale)
                                         )
                                     },
                                     label = {
@@ -372,37 +398,70 @@ fun Phone2PcAppShell(
                 )
             }
 
-            // Animated Splash Overlay
+            // NEXVORA Animated Brand Splash Overlay
             AnimatedVisibility(
                 visible = showSplash,
-                enter = fadeIn(),
-                exit = fadeOut(tween(400))
+                enter = fadeIn(tween(220)),
+                exit = fadeOut(tween(380))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.linearGradient(listOf(BrandBlue, BrandViolet, BrandCyan))
-                        ),
+                            Brush.verticalGradient(listOf(MidnightNavyDeep, MidnightNavy))
+                        )
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(ElectricBlue.copy(alpha = 0.36f), Color.Transparent),
+                                    center = Offset(size.width * 0.28f, size.height * 0.36f),
+                                    radius = size.maxDimension * 0.48f
+                                )
+                            )
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(RoyalViolet.copy(alpha = 0.30f), Color.Transparent),
+                                    center = Offset(size.width * 0.72f, size.height * 0.44f),
+                                    radius = size.maxDimension * 0.45f
+                                )
+                            )
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(NeonCyan.copy(alpha = 0.24f), Color.Transparent),
+                                    center = Offset(size.width * 0.50f, size.height * 0.62f),
+                                    radius = size.maxDimension * 0.42f
+                                )
+                            )
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.scale(splashScale)
                     ) {
-                        Phone2PcLogoMark(size = 96.dp)
-                        Spacer(Modifier.height(18.dp))
+                        NexvoraLogoMark(size = 104.dp)
+                        Spacer(Modifier.height(20.dp))
                         Text(
-                            text = "Phone2PC",
+                            text = "NEXVORA",
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Your phone. Your PC. Connected.",
+                            text = "Connect Beyond Limits.",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = NeonCyan.copy(alpha = 0.92f)
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .width(140.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = NeonCyan,
+                            trackColor = Color.White.copy(alpha = 0.16f)
                         )
                     }
                 }

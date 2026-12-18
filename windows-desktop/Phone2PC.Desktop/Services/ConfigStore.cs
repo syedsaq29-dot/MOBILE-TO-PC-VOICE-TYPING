@@ -22,17 +22,33 @@ public sealed class DesktopConfig
 
 public static class ConfigStore
 {
-    private static readonly string AppDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Phone2PC"
-    );
+    private static readonly string AppDataRoot =
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+    private static readonly string AppDir = Path.Combine(AppDataRoot, "NEXVORA");
+    private static readonly string LegacyDir = Path.Combine(AppDataRoot, "Phone2PC");
     private static readonly string ConfigPath = Path.Combine(AppDir, "config.json");
     private static readonly string HistoryPath = Path.Combine(AppDir, "history.json");
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
-    public static DesktopConfig LoadConfig()
+    private static void MigrateLegacyIfNeeded()
     {
         Directory.CreateDirectory(AppDir);
+        var legacyConfig = Path.Combine(LegacyDir, "config.json");
+        var legacyHistory = Path.Combine(LegacyDir, "history.json");
+        if (!File.Exists(ConfigPath) && File.Exists(legacyConfig))
+        {
+            File.Copy(legacyConfig, ConfigPath, overwrite: false);
+        }
+        if (!File.Exists(HistoryPath) && File.Exists(legacyHistory))
+        {
+            File.Copy(legacyHistory, HistoryPath, overwrite: false);
+        }
+    }
+
+    public static DesktopConfig LoadConfig()
+    {
+        MigrateLegacyIfNeeded();
         if (!File.Exists(ConfigPath))
         {
             var fresh = new DesktopConfig();
@@ -60,7 +76,7 @@ public static class ConfigStore
 
     public static List<ReceivedTextRecord> LoadHistory()
     {
-        Directory.CreateDirectory(AppDir);
+        MigrateLegacyIfNeeded();
         if (!File.Exists(HistoryPath)) return new List<ReceivedTextRecord>();
         try
         {

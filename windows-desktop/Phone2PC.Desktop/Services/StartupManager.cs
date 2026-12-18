@@ -9,12 +9,15 @@ namespace Phone2PC.Desktop.Services;
 public static class StartupManager
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppValueName = "Phone2PCDesktop";
+    private const string AppValueName = "NEXVORADesktop";
+    private const string LegacyAppValueName = "Phone2PCDesktop";
 
     public static void SetStartWithWindows(bool enabled)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
         if (key == null) return;
+
+        key.DeleteValue(LegacyAppValueName, throwOnMissingValue: false);
 
         if (enabled)
         {
