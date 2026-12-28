@@ -1,5 +1,6 @@
 package com.example.data.network
 
+import android.net.Network
 import android.os.Build
 import com.example.data.local.TransportMode
 import com.example.data.protocol.CryptoEngine
@@ -59,6 +60,7 @@ data class ConnectionUiState(
     val activePcWindow: String = "",
     val pcTypingPaused: Boolean = false,
     val lastError: String? = null,
+    val activeTargetUrl: String? = null,
     val queuedCount: Int = 0
 )
 
@@ -92,19 +94,61 @@ class PcConnectionManager(
     private val pendingQueue = ArrayDeque<InnerMessage>()
     private val queueLock = Any()
 
-    private var activeWebSocket: WebSocket? = null
-    private var currentPairing: PairingPayload? = null
-    private var currentMode: TransportMode = TransportMode.AUTO
-    private var customRelayUrl: String = ""
-    private var autoReconnectEnabled: Boolean = true
-    private var manualDisconnect: Boolean = true
-    private var candidateUrls: List<Pair<String, ActiveTransport>> = emptyList()
-    private var urlIndex = 0
-    private var reconnectAttempt = 0
+    private val stateLock = Any()
+    @Volatile private var activeWebSocket: WebSocket? = null
+    @Volatile private var currentPairing: PairingPayload? = null
+    @Volatile private var currentMode: TransportMode = TransportMode.AUTO
+    @Volatile private var customRelayUrl: String = ""
+    @Volatile private var autoReconnectEnabled: Boolean = true
+    @Volatile private var manualDisconnect: Boolean = true
+    @Volatile private var candidateUrls: List<Pair<String, ActiveTransport>> = emptyList()
+    @Volatile private var urlIndex = 0
+    @Volatile private var reconnectAttempt = 0
+    @Volatile private var activeWifiNetwork: Network? = null
+    @Volatile private var wifiSocketClient: OkHttpClient? = null
+    @Volatile private var wifiSocketNetwork: Network? = null
+    @Volatile private var tryDefaultSocketFallback: Boolean = false
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
-    private var lastPingSentAtMs: Long = 0L
-    private var lastDiscoveryAttemptMs: Long = 0L
+    @Volatile private var lastPingSentAtMs: Long = 0L
+    @Volatile private var lastDiscoveryAttemptMs: Long = 0L
+
+    fun setWifiNetwork(network: Network?) {
+        val changed = synchronized(stateLock) {
+            val prev = activeWifiNetwork
+            if (prev == network) {
+                false
+            } else {
+                activeWifiNetwork = network
+                if (network == null) {
+                    wifiSocketClient = null
+                    wifiSocketNetwork = null
+                }
+                true
+            }
+        }
+        if (changed && network != null && !manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED) {
+            triggerImmediateReconnect()
+        }
+    }
+
+    fun getActiveWifiNetwork(): Network? = activeWifiNetwork
+
+    private fun clientForTransport(transport: ActiveTransport, useWifiBinding: Boolean): OkHttpClient {
+        if (transport != ActiveTransport.LAN_DIRECT || !useWifiBinding) return okHttpClient
+        val network = activeWifiNetwork ?: return okHttpClient
+        synchronized(stateLock) {
+            if (wifiSocketNetwork == network && wifiSocketClient != null) {
+                return wifiSocketClient!!
+            }
+            val bound = okHttpClient.newBuilder()
+                .socketFactory(network.socketFactory)
+                .build()
+            wifiSocketNetwork = network
+            wifiSocketClient = bound
+            return bound
+        }
+    }
 
     fun connect(
         pairing: PairingPayload,
@@ -112,31 +156,46 @@ class PcConnectionManager(
         relayOverride: String,
         autoReconnect: Boolean
     ) {
-        currentPairing = pairing
-        currentMode = mode
-        customRelayUrl = relayOverride.trim()
-        autoReconnectEnabled = autoReconnect
-        manualDisconnect = false
-        reconnectAttempt = 0
-        urlIndex = 0
+        synchronized(stateLock) {
+            reconnectJob?.cancel()
+            currentPairing = pairing
+            currentMode = mode
+            customRelayUrl = relayOverride.trim()
+            autoReconnectEnabled = autoReconnect
+            manualDisconnect = false
+            reconnectAttempt = 0
+            urlIndex = 0
+            tryDefaultSocketFallback = false
+            candidateUrls = buildCandidateUrls(pairing, mode, customRelayUrl)
+        }
 
-        candidateUrls = buildCandidateUrls(pairing, mode, customRelayUrl)
         if (candidateUrls.isEmpty()) {
             // Try offline LAN discovery before giving up if LAN mode is allowed
             if ((mode == TransportMode.AUTO || mode == TransportMode.LAN_ONLY) && onResolveLanUrls != null) {
+                _state.update {
+                    it.copy(
+                        status = ConnectionStatus.CONNECTING,
+                        signalQuality = SignalQuality.OFFLINE,
+                        lastError = "Searching Wi-Fi / hotspot for ${pairing.pcName}…"
+                    )
+                }
                 scope.launch {
-                    val found = onResolveLanUrls.invoke(pairing)
+                    val found = runCatching { onResolveLanUrls.invoke(pairing) }.getOrDefault(emptyList())
                     if (found.isNotEmpty() && !manualDisconnect) {
                         val updated = applyDiscoveredUrls(pairing, found)
-                        candidateUrls = buildCandidateUrls(updated, mode, customRelayUrl)
-                        urlIndex = 0
+                        synchronized(stateLock) {
+                            candidateUrls = buildCandidateUrls(updated, mode, customRelayUrl)
+                            urlIndex = 0
+                            tryDefaultSocketFallback = false
+                        }
                         openNextCandidate(isReconnect = false)
-                    } else {
+                    } else if (!manualDisconnect) {
                         _state.update {
                             it.copy(
                                 status = ConnectionStatus.DISCONNECTED,
                                 signalQuality = SignalQuality.OFFLINE,
-                                lastError = "No LAN or Relay endpoint available. Re-scan PC QR code or configure a Relay URL."
+                                activeTargetUrl = null,
+                                lastError = "PC not found on Wi-Fi / hotspot. Confirm NEXVORA Desktop is running and firewall allows TCP 49215 / UDP 49216."
                             )
                         }
                     }
@@ -147,6 +206,7 @@ class PcConnectionManager(
                 it.copy(
                     status = ConnectionStatus.DISCONNECTED,
                     signalQuality = SignalQuality.OFFLINE,
+                    activeTargetUrl = null,
                     lastError = "No LAN or Relay endpoint available. Re-scan PC QR code or configure a Relay URL."
                 )
             }
@@ -160,18 +220,25 @@ class PcConnectionManager(
      * Respects manual disconnect so we never surprise-connect after the user taps Disconnect.
      */
     fun triggerImmediateReconnect() {
-        if (manualDisconnect) return
-        val pairing = currentPairing ?: return
-        if (_state.value.status == ConnectionStatus.CONNECTED) return
-        reconnectJob?.cancel()
-        reconnectAttempt = 0
-        urlIndex = 0
-        lastDiscoveryAttemptMs = 0L
+        val pairing = synchronized(stateLock) {
+            if (manualDisconnect) return
+            if (_state.value.status == ConnectionStatus.CONNECTED) return
+            val p = currentPairing ?: return
+            reconnectJob?.cancel()
+            reconnectAttempt = 0
+            urlIndex = 0
+            tryDefaultSocketFallback = false
+            lastDiscoveryAttemptMs = 0L
+            p
+        }
         if (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY) {
-            scope.launch {
+            reconnectJob = scope.launch {
                 val resolved = resolveAndPersistLanUrls(pairing)
                 val targetPairing = resolved ?: pairing
-                candidateUrls = buildCandidateUrls(targetPairing, currentMode, customRelayUrl)
+                synchronized(stateLock) {
+                    candidateUrls = buildCandidateUrls(targetPairing, currentMode, customRelayUrl)
+                    urlIndex = 0
+                }
                 if (!manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED && candidateUrls.isNotEmpty()) {
                     openNextCandidate(isReconnect = true)
                 }
@@ -182,11 +249,15 @@ class PcConnectionManager(
     }
 
     fun disconnect(clearQueue: Boolean = false) {
-        manualDisconnect = true
-        reconnectJob?.cancel()
-        heartbeatJob?.cancel()
-        activeWebSocket?.close(1000, "User disconnected")
-        activeWebSocket = null
+        val wsToClose: WebSocket?
+        synchronized(stateLock) {
+            manualDisconnect = true
+            reconnectJob?.cancel()
+            heartbeatJob?.cancel()
+            wsToClose = activeWebSocket
+            activeWebSocket = null
+        }
+        wsToClose?.close(1000, "User disconnected")
         if (clearQueue) {
             synchronized(queueLock) { pendingQueue.clear() }
         }
@@ -197,6 +268,7 @@ class PcConnectionManager(
                 latencyMs = null,
                 signalQuality = SignalQuality.OFFLINE,
                 activePcWindow = "",
+                activeTargetUrl = null,
                 queuedCount = synchronized(queueLock) { pendingQueue.size }
             )
         }
@@ -335,59 +407,86 @@ class PcConnectionManager(
     }
 
     private fun openNextCandidate(isReconnect: Boolean) {
-        val pairing = currentPairing ?: return
-        if (candidateUrls.isEmpty()) return
-        val (targetUrl, transport) = candidateUrls[urlIndex % candidateUrls.size]
+        val pairing: PairingPayload
+        val targetUrl: String
+        val transport: ActiveTransport
+        val useWifiBinding: Boolean
+        val previousWs: WebSocket?
 
-        activeWebSocket?.cancel()
+        synchronized(stateLock) {
+            if (manualDisconnect) return
+            pairing = currentPairing ?: return
+            if (candidateUrls.isEmpty()) return
+            val entry = candidateUrls[urlIndex % candidateUrls.size]
+            targetUrl = entry.first
+            transport = entry.second
+            useWifiBinding = transport == ActiveTransport.LAN_DIRECT &&
+                activeWifiNetwork != null &&
+                !tryDefaultSocketFallback
+            previousWs = activeWebSocket
+            activeWebSocket = null
+        }
+
+        previousWs?.cancel()
         _state.update {
             it.copy(
                 status = if (isReconnect) ConnectionStatus.RECONNECTING else ConnectionStatus.CONNECTING,
                 transport = transport,
-                lastError = null
+                activeTargetUrl = targetUrl,
+                lastError = if (isReconnect) it.lastError else null
             )
         }
 
+        val client = clientForTransport(transport, useWifiBinding)
         val request = Request.Builder().url(targetUrl).build()
-        activeWebSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                scope.launch {
-                    val deviceId = deviceIdProvider()
-                    val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
-                    if (transport == ActiveTransport.INTERNET_RELAY && !pairing.roomId.isNullOrBlank()) {
-                        val joinEnv = WireEnvelope(
-                            v = 1,
-                            type = "relay_join",
-                            roomId = pairing.roomId,
-                            role = "mobile"
-                        )
-                        webSocket.send(json.encodeToString(joinEnv))
+        synchronized(stateLock) {
+            if (manualDisconnect) return
+            activeWebSocket = client.newWebSocket(request, object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    if (activeWebSocket !== webSocket || manualDisconnect) {
+                        webSocket.cancel()
+                        return
                     }
-                    val authEnv = WireEnvelope(
-                        v = 1,
-                        type = "auth",
-                        deviceId = deviceId,
-                        deviceName = deviceName,
-                        token = pairing.token
-                    )
-                    webSocket.send(json.encodeToString(authEnv))
+                    scope.launch {
+                        val deviceId = deviceIdProvider()
+                        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                        if (activeWebSocket !== webSocket || manualDisconnect) return@launch
+                        if (transport == ActiveTransport.INTERNET_RELAY && !pairing.roomId.isNullOrBlank()) {
+                            val joinEnv = WireEnvelope(
+                                v = 1,
+                                type = "relay_join",
+                                roomId = pairing.roomId,
+                                role = "mobile"
+                            )
+                            webSocket.send(json.encodeToString(joinEnv))
+                        }
+                        val authEnv = WireEnvelope(
+                            v = 1,
+                            type = "auth",
+                            deviceId = deviceId,
+                            deviceName = deviceName,
+                            token = pairing.token
+                        )
+                        webSocket.send(json.encodeToString(authEnv))
+                    }
                 }
-            }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                handleIncomingRaw(text)
-            }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (activeWebSocket !== webSocket) return
+                    handleIncomingRaw(text)
+                }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (activeWebSocket !== webSocket) return
-                handleSocketDrop(t.message ?: "Connection failed")
-            }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (activeWebSocket !== webSocket) return
+                    handleSocketDrop(targetUrl, transport, useWifiBinding, t.message ?: "Connection failed")
+                }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (activeWebSocket !== webSocket) return
-                handleSocketDrop(reason.ifBlank { "Connection closed ($code)" })
-            }
-        })
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (activeWebSocket !== webSocket) return
+                    handleSocketDrop(targetUrl, transport, useWifiBinding, reason.ifBlank { "Connection closed ($code)" })
+                }
+            })
+        }
     }
 
     private fun handleIncomingRaw(raw: String) {
@@ -395,7 +494,10 @@ class PcConnectionManager(
         val envelope = runCatching { json.decodeFromString<WireEnvelope>(raw) }.getOrNull() ?: return
         when (envelope.type) {
             "auth_ok" -> {
-                reconnectAttempt = 0
+                synchronized(stateLock) {
+                    reconnectAttempt = 0
+                    tryDefaultSocketFallback = false
+                }
                 _state.update {
                     it.copy(
                         status = ConnectionStatus.CONNECTED,
@@ -407,7 +509,12 @@ class PcConnectionManager(
                 flushQueue()
             }
             "auth_err" -> {
-                manualDisconnect = true
+                val wsToClose: WebSocket?
+                synchronized(stateLock) {
+                    manualDisconnect = true
+                    wsToClose = activeWebSocket
+                    activeWebSocket = null
+                }
                 _state.update {
                     it.copy(
                         status = ConnectionStatus.DISCONNECTED,
@@ -415,7 +522,7 @@ class PcConnectionManager(
                         lastError = envelope.reason ?: "Authentication rejected by PC. Re-scan QR code."
                     )
                 }
-                activeWebSocket?.close(1008, "Auth failed")
+                wsToClose?.close(1008, "Auth failed")
             }
             "relay_peer_offline" -> {
                 _state.update {
@@ -487,14 +594,43 @@ class PcConnectionManager(
         }
     }
 
-    private fun handleSocketDrop(errorMessage: String) {
+    private fun handleSocketDrop(
+        failedUrl: String,
+        transport: ActiveTransport,
+        usedWifiBinding: Boolean,
+        errorMessage: String
+    ) {
         heartbeatJob?.cancel()
-        activeWebSocket = null
-        if (manualDisconnect) return
+        val readableError = formatConnectionError(failedUrl, errorMessage)
 
-        // Try next candidate URL immediately if multiple endpoints exist during initial connect
-        if (reconnectAttempt == 0 && urlIndex + 1 < candidateUrls.size) {
-            urlIndex++
+        val retryDefaultRouteNow: Boolean
+        val advanceImmediately: Boolean
+        synchronized(stateLock) {
+            activeWebSocket = null
+            if (manualDisconnect) return
+
+            // If a bound Wi-Fi socket failed on LAN (e.g., phone is hosting a hotspot), immediately retry default routing
+            if (transport == ActiveTransport.LAN_DIRECT && usedWifiBinding && !tryDefaultSocketFallback) {
+                tryDefaultSocketFallback = true
+                retryDefaultRouteNow = true
+                advanceImmediately = false
+            } else {
+                tryDefaultSocketFallback = false
+                retryDefaultRouteNow = false
+                // Try remaining candidate URLs immediately during the initial pass
+                advanceImmediately = reconnectAttempt == 0 && urlIndex + 1 < candidateUrls.size
+                if (advanceImmediately) {
+                    urlIndex++
+                }
+            }
+        }
+
+        if (retryDefaultRouteNow) {
+            openNextCandidate(isReconnect = reconnectAttempt > 0)
+            return
+        }
+
+        if (advanceImmediately) {
             openNextCandidate(isReconnect = false)
             return
         }
@@ -505,7 +641,7 @@ class PcConnectionManager(
                     status = ConnectionStatus.DISCONNECTED,
                     signalQuality = SignalQuality.OFFLINE,
                     latencyMs = null,
-                    lastError = errorMessage
+                    lastError = readableError
                 )
             }
             return
@@ -516,35 +652,51 @@ class PcConnectionManager(
                 status = ConnectionStatus.RECONNECTING,
                 signalQuality = SignalQuality.OFFLINE,
                 latencyMs = null,
-                lastError = errorMessage
+                lastError = readableError
             )
         }
 
-        reconnectJob?.cancel()
-        reconnectJob = scope.launch {
+        val job = scope.launch {
             val shouldDiscoverLan = (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY) &&
                 onResolveLanUrls != null &&
-                (System.currentTimeMillis() - lastDiscoveryAttemptMs >= 4000L)
+                (System.currentTimeMillis() - lastDiscoveryAttemptMs >= 6000L)
 
             val pairing = currentPairing
             if (shouldDiscoverLan && pairing != null) {
+                val previousUrls = candidateUrls.map { it.first }
                 val updated = resolveAndPersistLanUrls(pairing)
                 if (updated != null && !manualDisconnect) {
-                    candidateUrls = buildCandidateUrls(updated, currentMode, customRelayUrl)
-                    urlIndex = 0
-                    reconnectAttempt = 0
-                    openNextCandidate(isReconnect = true)
-                    return@launch
+                    val refreshed = buildCandidateUrls(updated, currentMode, customRelayUrl)
+                    val discoveredNewUrl = hasNewCandidateUrls(previousUrls, refreshed.map { it.first })
+                    synchronized(stateLock) {
+                        candidateUrls = refreshed
+                        if (discoveredNewUrl) {
+                            urlIndex = 0
+                            reconnectAttempt = 0
+                            tryDefaultSocketFallback = false
+                        }
+                    }
+                    if (discoveredNewUrl) {
+                        openNextCandidate(isReconnect = true)
+                        return@launch
+                    }
                 }
             }
 
-            val backoffMs = (1000L * (1L shl reconnectAttempt.coerceAtMost(3))).coerceAtMost(8000L)
-            reconnectAttempt++
-            urlIndex++
+            val backoffMs = synchronized(stateLock) {
+                val delayMs = (1500L * (1L shl reconnectAttempt.coerceAtMost(3))).coerceAtMost(8000L)
+                reconnectAttempt++
+                urlIndex++
+                delayMs
+            }
             delay(backoffMs)
             if (!manualDisconnect) {
                 openNextCandidate(isReconnect = true)
             }
+        }
+        synchronized(stateLock) {
+            reconnectJob?.cancel()
+            reconnectJob = job
         }
     }
 
@@ -575,7 +727,7 @@ class PcConnectionManager(
             val list = mutableListOf<Pair<String, ActiveTransport>>()
             val relay = customRelayUrl.ifBlank { pairing.relayUrl.orEmpty() }
             if (mode == TransportMode.AUTO || mode == TransportMode.LAN_ONLY) {
-                pairing.lanUrls.filter { it.isNotBlank() }.forEach { url ->
+                pairing.lanUrls.filter { it.isNotBlank() }.distinct().forEach { url ->
                     list.add(url to ActiveTransport.LAN_DIRECT)
                 }
             }
@@ -591,6 +743,34 @@ class PcConnectionManager(
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .take(8)
+        }
+
+        fun hasNewCandidateUrls(previousUrls: List<String>, refreshedUrls: List<String>): Boolean {
+            val prevSet = previousUrls.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            return refreshedUrls.any { url ->
+                val cleaned = url.trim()
+                cleaned.isNotEmpty() && cleaned !in prevSet
+            }
+        }
+
+        fun formatConnectionError(url: String, rawError: String): String {
+            val host = url
+                .removePrefix("ws://")
+                .removePrefix("wss://")
+                .substringBefore("/")
+                .ifBlank { url }
+            val lower = rawError.lowercase()
+            return when {
+                lower.contains("econnrefused") || lower.contains("connection refused") ->
+                    "PC refused $host — start NEXVORA Desktop & allow TCP 49215 in Windows Firewall."
+                lower.contains("timeout") || lower.contains("timed out") ->
+                    "Timed out reaching $host — check same Wi-Fi/hotspot & Windows Firewall (TCP 49215)."
+                lower.contains("unreachable") || lower.contains("no route to host") ->
+                    "Can't reach $host — ensure phone and PC share the same Wi-Fi or hotspot."
+                lower.contains("reset") || lower.contains("eof") ->
+                    "PC closed connection at $host — update NEXVORA Desktop or check firewall."
+                else -> "Reconnecting to $host ($rawError)"
+            }
         }
 
         fun computeTextDiff(previous: String, current: String): TextDiff {

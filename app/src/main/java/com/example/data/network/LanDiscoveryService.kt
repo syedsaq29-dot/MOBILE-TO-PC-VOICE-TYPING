@@ -1,6 +1,7 @@
 package com.example.data.network
 
 import android.content.Context
+import android.net.Network
 import android.net.wifi.WifiManager
 import com.example.data.protocol.LanBeacon
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,10 @@ class LanDiscoveryService(private val context: Context) {
         }
     }
 
-    suspend fun discoverPcs(timeoutMs: Int = 1800): List<LanBeacon> = withContext(Dispatchers.IO) {
+    suspend fun discoverPcs(
+        timeoutMs: Int = 1800,
+        wifiNetwork: Network? = null
+    ): List<LanBeacon> = withContext(Dispatchers.IO) {
         val discovered = linkedMapOf<String, LanBeacon>()
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val multicastLock = wifiManager?.createMulticastLock("phone2pc_lan_scan")?.apply {
@@ -37,6 +41,32 @@ class LanDiscoveryService(private val context: Context) {
             runCatching { acquire() }
         }
 
+        val targets = collectBroadcastTargets(wifiManager)
+        val perPassTimeout = if (wifiNetwork != null) (timeoutMs / 2).coerceAtLeast(700) else timeoutMs
+
+        try {
+            // 1. Try bound to the active Wi-Fi Network first (crucial when 5G is ON and Wi-Fi has no internet)
+            if (wifiNetwork != null) {
+                discoverWithSocket(targets, perPassTimeout, wifiNetwork, discovered)
+            }
+            // 2. Also probe unbound/default routing when nothing found yet (covers Android Mobile Hotspot host mode)
+            if (discovered.isEmpty()) {
+                discoverWithSocket(targets, perPassTimeout, null, discovered)
+            }
+        } finally {
+            runCatching {
+                if (multicastLock?.isHeld == true) multicastLock.release()
+            }
+        }
+        discovered.values.toList()
+    }
+
+    private suspend fun discoverWithSocket(
+        targets: Set<InetAddress>,
+        timeoutMs: Int,
+        bindNetwork: Network?,
+        discovered: MutableMap<String, LanBeacon>
+    ) {
         var socket: DatagramSocket? = null
         try {
             val activeSocket = DatagramSocket().apply {
@@ -44,9 +74,11 @@ class LanDiscoveryService(private val context: Context) {
                 soTimeout = 350
             }
             socket = activeSocket
+            if (bindNetwork != null) {
+                runCatching { bindNetwork.bindSocket(activeSocket) }
+            }
 
             val queryBytes = DISCOVERY_QUERY.toByteArray(Charsets.UTF_8)
-            val targets = collectBroadcastTargets(wifiManager)
 
             fun sendProbes() {
                 targets.forEach { address ->
@@ -93,16 +125,17 @@ class LanDiscoveryService(private val context: Context) {
             // Network unavailable or socket error
         } finally {
             runCatching { socket?.close() }
-            runCatching {
-                if (multicastLock?.isHeld == true) multicastLock.release()
-            }
         }
-        discovered.values.toList()
     }
 
-    suspend fun resolveLanUrlsForPc(pcId: String, timeoutMs: Int = 1400): List<String> {
+    suspend fun resolveLanUrlsForPc(
+        pcId: String,
+        timeoutMs: Int = 1400,
+        wifiNetwork: Network? = null
+    ): List<String> {
         if (pcId.isBlank()) return emptyList()
-        val match = discoverPcs(timeoutMs = timeoutMs).firstOrNull { it.pcId == pcId } ?: return emptyList()
+        val match = discoverPcs(timeoutMs = timeoutMs, wifiNetwork = wifiNetwork)
+            .firstOrNull { it.pcId == pcId } ?: return emptyList()
         return extractUrls(match)
     }
 

@@ -271,7 +271,22 @@ fun HomeScreen(
                                         val ms = connectionState.latencyMs?.let { " • ${it}ms" }.orEmpty()
                                         "Typing into: $win$ms"
                                     }
-                                    isConnecting -> "Finding ${pairedPc?.pcName ?: "PC"} over Wi-Fi / hotspot…"
+                                    isConnecting -> {
+                                        val detail = connectionState.lastError
+                                        if (!detail.isNullOrBlank()) {
+                                            detail
+                                        } else {
+                                            val target = connectionState.activeTargetUrl
+                                                ?.removePrefix("ws://")
+                                                ?.removePrefix("wss://")
+                                                ?.substringBefore("/")
+                                            if (!target.isNullOrBlank()) {
+                                                "Connecting to $target…"
+                                            } else {
+                                                "Finding ${pairedPc?.pcName ?: "PC"} over Wi-Fi / hotspot…"
+                                            }
+                                        }
+                                    }
                                     pairedPc != null -> connectionState.lastError
                                         ?: "Paired permanently • Works offline over Wi-Fi or hotspot"
                                     else -> "Scan the QR code once in NEXVORA Desktop"

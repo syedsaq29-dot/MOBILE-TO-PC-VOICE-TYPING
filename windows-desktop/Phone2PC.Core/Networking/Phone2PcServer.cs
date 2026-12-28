@@ -39,6 +39,7 @@ public sealed class Phone2PcServer : IDisposable
     private UdpClient? _udpResponder;
     private readonly List<WebSocket> _activeSockets = new();
     private readonly Dictionary<WebSocket, ConnectedDeviceInfo> _socketDevices = new();
+    private readonly Dictionary<WebSocket, SemaphoreSlim> _sendLocks = new();
     private readonly object _socketsLock = new();
 
     public string PcId { get; private set; } = string.Empty;
@@ -131,6 +132,7 @@ public sealed class Phone2PcServer : IDisposable
             snapshot = _activeSockets.ToList();
             _activeSockets.Clear();
             _socketDevices.Clear();
+            _sendLocks.Clear();
         }
         foreach (var ws in snapshot)
         {
@@ -160,7 +162,14 @@ public sealed class Phone2PcServer : IDisposable
         lock (_socketsLock) { snapshot = _activeSockets.ToList(); }
         foreach (var ws in snapshot)
         {
-            await SendEncryptedAsync(ws, status, CancellationToken.None);
+            try
+            {
+                await SendEncryptedAsync(ws, status, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                LogMessage?.Invoke($"Status broadcast skipped: {ex.Message}");
+            }
         }
     }
 
@@ -183,17 +192,28 @@ public sealed class Phone2PcServer : IDisposable
 
     private async Task HandleIncomingTcpClientAsync(TcpClient tcpClient, CancellationToken ct)
     {
+        var remoteEndpoint = tcpClient.Client.RemoteEndPoint?.ToString() ?? "unknown";
         using (tcpClient)
         {
             try
             {
+                tcpClient.NoDelay = true;
                 using var stream = tcpClient.GetStream();
-                var headerBytes = new byte[4096];
-                var read = await stream.ReadAsync(headerBytes, 0, headerBytes.Length, ct);
-                if (read <= 0) return;
+                using var headerBuffer = new MemoryStream();
+                var temp = new byte[2048];
+                string requestText = string.Empty;
+                while (headerBuffer.Length < 16 * 1024)
+                {
+                    var read = await stream.ReadAsync(temp, 0, temp.Length, ct);
+                    if (read <= 0) return;
+                    headerBuffer.Write(temp, 0, read);
+                    requestText = Encoding.UTF8.GetString(headerBuffer.GetBuffer(), 0, (int)headerBuffer.Length);
+                    if (requestText.Contains("\r\n\r\n", StringComparison.Ordinal))
+                        break;
+                }
 
-                var requestText = Encoding.UTF8.GetString(headerBytes, 0, read);
-                var lines = requestText.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                var headerSection = requestText.Split("\r\n\r\n", 2)[0];
+                var lines = headerSection.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
                 var secKey = lines
                     .FirstOrDefault(l => l.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
                     ?.Split(':', 2)[1]
@@ -203,6 +223,7 @@ public sealed class Phone2PcServer : IDisposable
                 {
                     var badResp = Encoding.ASCII.GetBytes("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(badResp, ct);
+                    LogMessage?.Invoke($"Rejected non-WebSocket request from {remoteEndpoint}");
                     return;
                 }
 
@@ -216,13 +237,15 @@ public sealed class Phone2PcServer : IDisposable
                     $"Sec-WebSocket-Accept: {acceptHash}\r\n\r\n";
 
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(handshakeResponse), ct);
+                await stream.FlushAsync(ct);
+                LogMessage?.Invoke($"WebSocket connected from {remoteEndpoint}");
                 using var webSocket = WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null, TimeSpan.FromSeconds(25));
                 await HandleWebSocketSessionAsync(webSocket, "Wi-Fi LAN", ct);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
-                LogMessage?.Invoke($"Client session closed: {ex.Message}");
+                LogMessage?.Invoke($"Client session closed ({remoteEndpoint}): {ex.Message}");
             }
         }
     }
@@ -299,6 +322,8 @@ public sealed class Phone2PcServer : IDisposable
                         {
                             _activeSockets.Add(ws);
                             _socketDevices[ws] = deviceInfo;
+                            if (!_sendLocks.ContainsKey(ws))
+                                _sendLocks[ws] = new SemaphoreSlim(1, 1);
                         }
                         ConnectionChanged?.Invoke(deviceInfo);
                         await SendRawAsync(ws, JsonSerializer.Serialize(new WireEnvelope { Type = "auth_ok" }, _jsonOptions), ct);
@@ -307,6 +332,7 @@ public sealed class Phone2PcServer : IDisposable
                     }
                     else
                     {
+                        LogMessage?.Invoke($"Rejected auth from {env.DeviceName ?? "Android"} (token mismatch)");
                         await SendRawAsync(ws, JsonSerializer.Serialize(new WireEnvelope
                         {
                             Type = "auth_err",
@@ -347,10 +373,13 @@ public sealed class Phone2PcServer : IDisposable
             {
                 _activeSockets.Remove(ws);
                 _socketDevices.Remove(ws);
+                _sendLocks.Remove(ws);
                 if (authenticated)
                 {
                     shouldNotify = true;
-                    remainingDevice = _socketDevices.Values.LastOrDefault();
+                    remainingDevice = _activeSockets.Count > 0 && _socketDevices.TryGetValue(_activeSockets[^1], out var info)
+                        ? info
+                        : null;
                 }
             }
             if (shouldNotify)
@@ -477,10 +506,30 @@ public sealed class Phone2PcServer : IDisposable
         await SendRawAsync(ws, JsonSerializer.Serialize(env, _jsonOptions), ct);
     }
 
-    private static Task SendRawAsync(WebSocket ws, string payload, CancellationToken ct)
+    private async Task SendRawAsync(WebSocket ws, string payload, CancellationToken ct)
     {
-        var bytes = Encoding.UTF8.GetBytes(payload);
-        return ws.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
+        if (ws.State != WebSocketState.Open) return;
+        SemaphoreSlim gate;
+        lock (_socketsLock)
+        {
+            if (!_sendLocks.TryGetValue(ws, out gate!))
+            {
+                gate = new SemaphoreSlim(1, 1);
+                _sendLocks[ws] = gate;
+            }
+        }
+
+        await gate.WaitAsync(ct);
+        try
+        {
+            if (ws.State != WebSocketState.Open) return;
+            var bytes = Encoding.UTF8.GetBytes(payload);
+            await ws.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     private async Task RunUdpDiscoveryResponderAsync(CancellationToken ct)

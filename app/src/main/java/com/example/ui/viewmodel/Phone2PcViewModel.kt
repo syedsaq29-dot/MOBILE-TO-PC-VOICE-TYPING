@@ -75,10 +75,14 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     private val lanDiscovery = LanDiscoveryService(application)
     private val ocrEngine = OcrEngine(application)
     private val voiceManager = VoiceDictationManager(application)
-    private val connectionManager = PcConnectionManager(
+    @Volatile private var activeWifiNetwork: Network? = null
+    private val connectionManager: PcConnectionManager = PcConnectionManager(
         deviceIdProvider = { settingsStore.ensureDeviceId() },
         onResolveLanUrls = { pairing ->
-            lanDiscovery.resolveLanUrlsForPc(pairing.pcId)
+            lanDiscovery.resolveLanUrlsForPc(
+                pcId = pairing.pcId,
+                wifiNetwork = activeWifiNetwork
+            )
         },
         onLanUrlsUpdated = { updatedPairing ->
             settingsStore.savePairedPc(updatedPairing)
@@ -282,7 +286,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     fun scanLanForPcs() {
         viewModelScope.launch {
             _dashboardState.update { it.copy(isScanningLan = true) }
-            val pcs = lanDiscovery.discoverPcs()
+            val pcs = lanDiscovery.discoverPcs(wifiNetwork = activeWifiNetwork)
             _dashboardState.update { it.copy(discoveredPcs = pcs, isScanningLan = false) }
             if (pcs.isEmpty()) {
                 _uiMessages.tryEmit("No NEXVORA Desktop found on current Wi-Fi or hotspot")
@@ -325,8 +329,14 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
         val cm = connectivityManager ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (settings.value.pairedPc != null && settings.value.autoReconnect) {
-                    connectionManager.triggerImmediateReconnect()
+                activeWifiNetwork = network
+                connectionManager.setWifiNetwork(network)
+            }
+
+            override fun onLost(network: Network) {
+                if (activeWifiNetwork == network) {
+                    activeWifiNetwork = null
+                    connectionManager.setWifiNetwork(null)
                 }
             }
         }

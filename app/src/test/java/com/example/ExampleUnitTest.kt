@@ -149,4 +149,40 @@ class ExampleUnitTest {
             LanDiscoveryService.extractUrls(beacon)
         )
     }
+
+    @Test
+    fun hasNewCandidateUrls_detectsOnlyTrulyNewEndpoints() {
+        val prev = listOf("ws://192.168.1.10:49215/ws", "ws://192.168.43.5:49215/ws")
+        assertEquals(
+            false,
+            PcConnectionManager.hasNewCandidateUrls(
+                prev,
+                listOf(" ws://192.168.43.5:49215/ws ", "ws://192.168.1.10:49215/ws")
+            )
+        )
+        assertEquals(
+            true,
+            PcConnectionManager.hasNewCandidateUrls(
+                prev,
+                listOf("ws://192.168.1.99:49215/ws", "ws://192.168.1.10:49215/ws")
+            )
+        )
+    }
+
+    @Test
+    fun formatConnectionError_explainsCommonLanFailures() {
+        val refused = PcConnectionManager.formatConnectionError(
+            "ws://192.168.1.50:49215/ws",
+            "Failed to connect to /192.168.1.50:49215: ECONNREFUSED"
+        )
+        assertTrue(refused.contains("192.168.1.50:49215"))
+        assertTrue(refused.contains("49215"))
+
+        val timeout = PcConnectionManager.formatConnectionError(
+            "ws://192.168.43.2:49215/ws",
+            "connect timed out"
+        )
+        assertTrue(timeout.contains("Timed out"))
+        assertTrue(timeout.contains("192.168.43.2:49215"))
+    }
 }
