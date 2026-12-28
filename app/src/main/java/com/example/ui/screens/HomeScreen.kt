@@ -265,15 +265,22 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
+                                val hasRelayConfigured = settings.customRelayUrl.isNotBlank() ||
+                                    !pairedPc?.relayUrl.isNullOrBlank()
                                 val sub = when {
                                     isConnected -> {
                                         val win = connectionState.activePcWindow.ifBlank { "Active Windows App" }
+                                        val transport = if (connectionState.transport == com.example.data.network.ActiveTransport.INTERNET_RELAY) {
+                                            "Relay"
+                                        } else {
+                                            "LAN"
+                                        }
                                         val ms = connectionState.latencyMs?.let { " • ${it}ms" }.orEmpty()
-                                        "Typing into: $win$ms"
+                                        "$transport • Typing into: $win$ms"
                                     }
                                     isConnecting -> {
                                         val detail = connectionState.lastError
-                                        if (!detail.isNullOrBlank()) {
+                                        val base = if (!detail.isNullOrBlank()) {
                                             detail
                                         } else {
                                             val target = connectionState.activeTargetUrl
@@ -286,9 +293,18 @@ fun HomeScreen(
                                                 "Finding ${pairedPc?.pcName ?: "PC"} over Wi-Fi / hotspot…"
                                             }
                                         }
+                                        if (!hasRelayConfigured && connectionState.status == ConnectionStatus.RECONNECTING) {
+                                            "$base\nUsing mobile data + PC Ethernet? Add a Relay URL in Settings."
+                                        } else {
+                                            base
+                                        }
                                     }
                                     pairedPc != null -> connectionState.lastError
-                                        ?: "Paired permanently • Works offline over Wi-Fi or hotspot"
+                                        ?: if (hasRelayConfigured) {
+                                            "Paired permanently • Works on LAN, hotspot & mobile data"
+                                        } else {
+                                            "Paired permanently • Works offline over Wi-Fi or hotspot"
+                                        }
                                     else -> "Scan the QR code once in NEXVORA Desktop"
                                 }
                                 Text(

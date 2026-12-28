@@ -91,6 +91,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     private val connectivityManager =
         application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var internetCallback: ConnectivityManager.NetworkCallback? = null
 
     val settings: StateFlow<AppSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -348,6 +349,19 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
             cm.registerNetworkCallback(request, callback)
             networkCallback = callback
         }
+
+        val inetCb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                connectionManager.onInternetNetworkAvailable()
+            }
+        }
+        val inetRequest = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching {
+            cm.registerNetworkCallback(inetRequest, inetCb)
+            internetCallback = inetCb
+        }
     }
 
     fun confirmClearPcInput() {
@@ -601,11 +615,44 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     // --- Settings ---
 
     fun setTransportMode(mode: TransportMode) {
-        viewModelScope.launch { settingsStore.setTransportMode(mode) }
+        viewModelScope.launch {
+            settingsStore.setTransportMode(mode)
+            val current = settings.value
+            val paired = current.pairedPc
+            if (paired != null && current.autoReconnect) {
+                connectionManager.connect(
+                    pairing = paired,
+                    mode = mode,
+                    relayOverride = current.customRelayUrl,
+                    autoReconnect = current.autoReconnect
+                )
+            }
+        }
     }
 
     fun setCustomRelayUrl(url: String) {
-        viewModelScope.launch { settingsStore.setCustomRelayUrl(url) }
+        val normalized = PcConnectionManager.normalizeRelayUrl(url)
+        viewModelScope.launch {
+            settingsStore.setCustomRelayUrl(normalized)
+            val current = settings.value
+            val paired = current.pairedPc
+            if (paired != null) {
+                val updated = if (normalized.isNotBlank()) paired.copy(relayUrl = normalized) else paired
+                settingsStore.savePairedPc(updated)
+                connectionManager.connect(
+                    pairing = updated,
+                    mode = current.transportMode,
+                    relayOverride = normalized,
+                    autoReconnect = current.autoReconnect
+                )
+                _uiMessages.tryEmit(
+                    if (normalized.isNotBlank()) "Saved Relay URL — connecting cross-network"
+                    else "Relay URL cleared"
+                )
+            } else {
+                _uiMessages.tryEmit("Relay URL saved")
+            }
+        }
     }
 
     fun setAutoReconnect(enabled: Boolean) {
@@ -700,6 +747,10 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
             runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
         }
         networkCallback = null
+        internetCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        internetCallback = null
         voiceManager.destroy()
         connectionManager.disconnect()
     }

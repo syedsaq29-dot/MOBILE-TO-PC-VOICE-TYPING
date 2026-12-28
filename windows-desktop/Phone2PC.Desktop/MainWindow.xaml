@@ -252,8 +252,9 @@
                                         <TextBlock Text="Active Target Window &amp; LAN Link" FontSize="16" FontWeight="Bold" Foreground="#111827"/>
                                         <TextBlock Text="{Binding LastTargetWindowText, StringFormat='Target App: {0}'}" FontSize="13" Foreground="#1769FF" FontWeight="SemiBold" Margin="0,8,0,4"/>
                                         <TextBlock Text="{Binding LanEndpointsText, StringFormat='LAN Endpoints: {0}'}" FontSize="12" Foreground="#4B5563" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding RelayStatusText, StringFormat='Cross-Network Relay: {0}'}" FontSize="12" Foreground="#8055FF" FontWeight="SemiBold" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                         <TextBlock Text="AES-256-GCM End-to-End Encrypted • Duplicate Protection Active" FontSize="12" Foreground="#10B981" Margin="0,6,0,0"/>
-                                        <TextBlock Text="Pair once, stay paired — works offline on local Wi-Fi or mobile hotspot with zero internet." FontSize="11.5" Foreground="#6B7280" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="Pair once on the same network. With a Relay URL configured, your phone automatically switches to Mobile Data &lt;-&gt; PC Ethernet without re-pairing." FontSize="11.5" Foreground="#6B7280" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
 
@@ -350,8 +351,9 @@
                             <Border Style="{StaticResource GlassCard}">
                                 <StackPanel>
                                     <TextBlock Text="Encrypted Internet Relay (Zero-Knowledge)" FontSize="17" FontWeight="Bold" Foreground="#111827"/>
-                                    <TextBlock Text="Connect across mobile data and home Wi-Fi using a WebSocket Relay server. The relay cannot decrypt payloads." FontSize="12.5" Foreground="#6B7280" Margin="0,4,0,12" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Relay WebSocket URL" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Connect across mobile data and PC Ethernet using your zero-knowledge WebSocket Relay (deploy relay-server/ once via Render/Railway/Fly.io). Updates sync automatically to already-paired phones." FontSize="12.5" Foreground="#6B7280" Margin="0,4,0,10" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding RelayStatusText, StringFormat='Status: {0}'}" FontSize="12" FontWeight="SemiBold" Foreground="#1769FF" Margin="0,0,0,10" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Relay WebSocket URL (wss://your-relay.onrender.com/ws)" FontSize="12" FontWeight="SemiBold"/>
                                     <TextBox Text="{Binding RelayUrlText, UpdateSourceTrigger=PropertyChanged}" Padding="10" Margin="0,4,0,10"/>
                                     <TextBlock Text="Relay Room ID" FontSize="12" FontWeight="SemiBold"/>
                                     <TextBox Text="{Binding RoomIdText, UpdateSourceTrigger=PropertyChanged}" Padding="10" Margin="0,4,0,14"/>

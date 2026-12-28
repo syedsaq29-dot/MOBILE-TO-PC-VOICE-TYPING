@@ -27,6 +27,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private string _voiceInputStatusText = "Standby — tap Voice on Android to dictate";
     private string _scannerActivityText = "Ready — scan documents on Android to insert text";
     private string _lastTargetWindowText = "Click inside Word, Notepad, Excel, or Chrome";
+    private string _relayStatusText = "Not configured — LAN / Hotspot only";
     private int _selectedNavIndex;
 
     public ObservableCollection<ReceivedTextRecord> History { get; } = new();
@@ -110,6 +111,14 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             });
         };
 
+        _server.RelayStatusChanged += status =>
+        {
+            System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+            {
+                RelayStatusText = status;
+            });
+        };
+
         _server.LogMessage += msg =>
         {
             System.Windows.Application.Current?.Dispatcher.Invoke(() =>
@@ -171,6 +180,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         get => _lastTargetWindowText;
         private set { _lastTargetWindowText = value; OnPropertyChanged(); }
+    }
+
+    public string RelayStatusText
+    {
+        get => _relayStatusText;
+        private set { _relayStatusText = value; OnPropertyChanged(); }
     }
 
     public int SelectedNavIndex
@@ -272,7 +287,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 
     public void SaveRelayAndRestart()
     {
-        _config.RelayUrl = RelayUrlText.Trim();
+        var normalized = Phone2PcServer.NormalizeRelayUrl(RelayUrlText);
+        RelayUrlText = normalized;
+        _config.RelayUrl = normalized;
         _config.RoomId = string.IsNullOrWhiteSpace(RoomIdText)
             ? Guid.NewGuid().ToString("N")[..12]
             : RoomIdText.Trim();

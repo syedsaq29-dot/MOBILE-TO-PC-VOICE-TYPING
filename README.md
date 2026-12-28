@@ -50,10 +50,12 @@ You do **not** need Android Studio or Visual Studio on a PC to build installable
 2. Open **NEXVORA**, tap **Scan PC QR**, grant Camera permission, and scan the QR code displayed on **NEXVORA Desktop**.
 3. Both devices authenticate with the 32-char token and establish an **AES-256-GCM** encrypted WebSocket connection.
 
-### 3. Different-Network Relay (Optional)
-1. Deploy `relay-server/` (`npm install && npm start`) to any cloud host with TLS (`wss://your-host/ws`).
-2. Enter the Relay URL in **NEXVORA Desktop -> Security Settings** and click **Save Relay Config & Update QR**.
-3. Re-scan the updated QR code (or save the Relay URL in Android **Settings**). The relay server forwards only encrypted envelopes and never sees plaintext.
+### 3. Mobile Data & PC Ethernet (Different Networks)
+1. **First-time pairing**: Pair your phone and PC once using the QR code (no re-pairing needed afterward).
+2. **Deploy your free private encrypted relay** (zero PC coding):
+   - Go to [render.com](https://render.com) in Chrome -> **New** -> **Blueprint** -> select this GitHub repo (`render.yaml` configures `relay-server/` automatically), or deploy `relay-server/Dockerfile` on Railway / Fly.io.
+   - Copy your deployed URL (e.g., `https://nexvora-relay.onrender.com` — the app auto-converts it to `wss://.../ws`).
+3. **Enable once on PC**: Open **NEXVORA Desktop -> Security Settings**, paste the Relay URL, and click **Save Relay Config & Update QR**. Already-paired phones automatically receive the Relay URL over the encrypted connection, so switching between **Wi-Fi / Hotspot** and **Mobile Data ↔ PC Ethernet** works seamlessly without re-scanning the QR code. The relay server only forwards encrypted envelopes and never sees plaintext.
 
 ---
 

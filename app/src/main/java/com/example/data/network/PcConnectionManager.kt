@@ -127,7 +127,22 @@ class PcConnectionManager(
                 true
             }
         }
-        if (changed && network != null && !manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED) {
+        if (changed && !manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED) {
+            // Re-evaluate routing: Wi-Fi joined -> try LAN first; Wi-Fi lost -> switch straight to Relay if configured
+            triggerImmediateReconnect()
+        }
+    }
+
+    fun onInternetNetworkAvailable() {
+        val shouldSwitchToRelay = synchronized(stateLock) {
+            if (manualDisconnect) return@synchronized false
+            if (_state.value.status == ConnectionStatus.CONNECTED) return@synchronized false
+            val pairing = currentPairing ?: return@synchronized false
+            val relay = normalizeRelayUrl(customRelayUrl.ifBlank { pairing.relayUrl.orEmpty() })
+            relay.isNotBlank() && (currentMode == TransportMode.RELAY_ONLY ||
+                (currentMode == TransportMode.AUTO && activeWifiNetwork == null))
+        }
+        if (shouldSwitchToRelay) {
             triggerImmediateReconnect()
         }
     }
@@ -160,13 +175,18 @@ class PcConnectionManager(
             reconnectJob?.cancel()
             currentPairing = pairing
             currentMode = mode
-            customRelayUrl = relayOverride.trim()
+            customRelayUrl = normalizeRelayUrl(relayOverride)
             autoReconnectEnabled = autoReconnect
             manualDisconnect = false
             reconnectAttempt = 0
             urlIndex = 0
             tryDefaultSocketFallback = false
-            candidateUrls = buildCandidateUrls(pairing, mode, customRelayUrl)
+            candidateUrls = buildCandidateUrls(
+                pairing = pairing,
+                mode = mode,
+                customRelayUrl = customRelayUrl,
+                preferRelayFirst = shouldPreferRelay(mode, activeWifiNetwork)
+            )
         }
 
         if (candidateUrls.isEmpty()) {
@@ -231,12 +251,19 @@ class PcConnectionManager(
             lastDiscoveryAttemptMs = 0L
             p
         }
-        if (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY) {
+        val preferRelay = shouldPreferRelay(currentMode, activeWifiNetwork) &&
+            normalizeRelayUrl(customRelayUrl.ifBlank { pairing.relayUrl.orEmpty() }).isNotBlank()
+        if (!preferRelay && (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY)) {
             reconnectJob = scope.launch {
                 val resolved = resolveAndPersistLanUrls(pairing)
                 val targetPairing = resolved ?: pairing
                 synchronized(stateLock) {
-                    candidateUrls = buildCandidateUrls(targetPairing, currentMode, customRelayUrl)
+                    candidateUrls = buildCandidateUrls(
+                        pairing = targetPairing,
+                        mode = currentMode,
+                        customRelayUrl = customRelayUrl,
+                        preferRelayFirst = shouldPreferRelay(currentMode, activeWifiNetwork)
+                    )
                     urlIndex = 0
                 }
                 if (!manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED && candidateUrls.isNotEmpty()) {
@@ -244,6 +271,15 @@ class PcConnectionManager(
                 }
             }
         } else {
+            synchronized(stateLock) {
+                candidateUrls = buildCandidateUrls(
+                    pairing = pairing,
+                    mode = currentMode,
+                    customRelayUrl = customRelayUrl,
+                    preferRelayFirst = true
+                )
+                urlIndex = 0
+            }
             openNextCandidate(isReconnect = true)
         }
     }
@@ -524,10 +560,31 @@ class PcConnectionManager(
                 }
                 wsToClose?.close(1008, "Auth failed")
             }
+            "relay_peer_online" -> {
+                // PC joined the relay room after mobile — resend auth immediately so handshake finishes in milliseconds
+                val ws = activeWebSocket
+                if (ws != null && !manualDisconnect) {
+                    scope.launch {
+                        val deviceId = deviceIdProvider()
+                        val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+                        if (activeWebSocket !== ws || manualDisconnect) return@launch
+                        val authEnv = WireEnvelope(
+                            v = 1,
+                            type = "auth",
+                            deviceId = deviceId,
+                            deviceName = deviceName,
+                            token = pairing.token
+                        )
+                        runCatching { ws.send(json.encodeToString(authEnv)) }
+                    }
+                }
+            }
             "relay_peer_offline" -> {
                 _state.update {
                     it.copy(
-                        lastError = "Relay connected, waiting for PC Desktop app to come online…"
+                        status = ConnectionStatus.RECONNECTING,
+                        signalQuality = SignalQuality.OFFLINE,
+                        lastError = "Relay connected • waiting for PC Desktop to come online…"
                     )
                 }
             }
@@ -572,6 +629,22 @@ class PcConnectionManager(
                         pcTypingPaused = inner.paused ?: it.pcTypingPaused,
                         activePcWindow = inner.activeWindowTitle ?: it.activePcWindow
                     )
+                }
+                // Auto-sync cross-network relay settings from encrypted pc_status so no re-pairing is needed
+                val incomingRelay = normalizeRelayUrl(inner.relayUrl.orEmpty()).takeIf { it.isNotBlank() }
+                val incomingRoom = inner.roomId?.trim()?.takeIf { it.isNotBlank() }
+                val current = currentPairing
+                if (current != null && (incomingRelay != null || incomingRoom != null)) {
+                    val updated = current.copy(
+                        relayUrl = incomingRelay ?: current.relayUrl,
+                        roomId = incomingRoom ?: current.roomId
+                    )
+                    if (updated != current) {
+                        currentPairing = updated
+                        scope.launch {
+                            runCatching { onLanUrlsUpdated?.invoke(updated) }
+                        }
+                    }
                 }
             }
         }
@@ -719,22 +792,48 @@ class PcConnectionManager(
     }
 
     companion object {
+        fun shouldPreferRelay(mode: TransportMode, wifiNetwork: Network?): Boolean {
+            return mode == TransportMode.RELAY_ONLY || (mode == TransportMode.AUTO && wifiNetwork == null)
+        }
+
+        fun normalizeRelayUrl(raw: String): String {
+            var trimmed = raw.trim()
+            if (trimmed.isEmpty()) return ""
+            trimmed = when {
+                trimmed.startsWith("https://", ignoreCase = true) ->
+                    "wss://" + trimmed.substring("https://".length)
+                trimmed.startsWith("http://", ignoreCase = true) ->
+                    "ws://" + trimmed.substring("http://".length)
+                !trimmed.startsWith("wss://", ignoreCase = true) &&
+                    !trimmed.startsWith("ws://", ignoreCase = true) ->
+                    "wss://$trimmed"
+                else -> trimmed
+            }
+            trimmed = trimmed.trimEnd('/')
+            if (!trimmed.endsWith("/ws", ignoreCase = true)) {
+                trimmed += "/ws"
+            }
+            return trimmed
+        }
+
         fun buildCandidateUrls(
             pairing: PairingPayload,
             mode: TransportMode,
-            customRelayUrl: String
+            customRelayUrl: String,
+            preferRelayFirst: Boolean = false
         ): List<Pair<String, ActiveTransport>> {
-            val list = mutableListOf<Pair<String, ActiveTransport>>()
-            val relay = customRelayUrl.ifBlank { pairing.relayUrl.orEmpty() }
-            if (mode == TransportMode.AUTO || mode == TransportMode.LAN_ONLY) {
-                pairing.lanUrls.filter { it.isNotBlank() }.distinct().forEach { url ->
-                    list.add(url to ActiveTransport.LAN_DIRECT)
-                }
+            val lanList = if (mode == TransportMode.AUTO || mode == TransportMode.LAN_ONLY) {
+                pairing.lanUrls.filter { it.isNotBlank() }.distinct().map { it to ActiveTransport.LAN_DIRECT }
+            } else {
+                emptyList()
             }
-            if ((mode == TransportMode.AUTO || mode == TransportMode.RELAY_ONLY) && relay.isNotBlank()) {
-                list.add(relay to ActiveTransport.INTERNET_RELAY)
+            val relay = normalizeRelayUrl(customRelayUrl.ifBlank { pairing.relayUrl.orEmpty() })
+            val relayList = if ((mode == TransportMode.AUTO || mode == TransportMode.RELAY_ONLY) && relay.isNotBlank()) {
+                listOf(relay to ActiveTransport.INTERNET_RELAY)
+            } else {
+                emptyList()
             }
-            return list
+            return if (preferRelayFirst) relayList + lanList else lanList + relayList
         }
 
         fun mergeLanUrls(freshUrls: List<String>, existingUrls: List<String>): List<String> {

@@ -185,4 +185,48 @@ class ExampleUnitTest {
         assertTrue(timeout.contains("Timed out"))
         assertTrue(timeout.contains("192.168.43.2:49215"))
     }
+
+    @Test
+    fun normalizeRelayUrl_convertsSchemesAndAppendsWsPath() {
+        assertEquals("", PcConnectionManager.normalizeRelayUrl("   "))
+        assertEquals(
+            "wss://nexvora-relay.onrender.com/ws",
+            PcConnectionManager.normalizeRelayUrl("https://nexvora-relay.onrender.com")
+        )
+        assertEquals(
+            "wss://nexvora-relay.onrender.com/ws",
+            PcConnectionManager.normalizeRelayUrl("nexvora-relay.onrender.com/")
+        )
+        assertEquals(
+            "ws://192.168.1.5:8080/ws",
+            PcConnectionManager.normalizeRelayUrl("http://192.168.1.5:8080/ws")
+        )
+    }
+
+    @Test
+    fun buildCandidateUrls_prioritizesRelayWhenOffWifi() {
+        val pairing = PairingPayload(
+            pcId = "pc-9",
+            pcName = "OfficeDesktop",
+            lanUrls = listOf("ws://192.168.1.50:49215/ws"),
+            relayUrl = "https://relay.example.com",
+            roomId = "room9",
+            token = "secret",
+            encKey = "key"
+        )
+        val relayFirst = PcConnectionManager.buildCandidateUrls(
+            pairing = pairing,
+            mode = TransportMode.AUTO,
+            customRelayUrl = "",
+            preferRelayFirst = true
+        )
+        assertEquals(2, relayFirst.size)
+        assertEquals(ActiveTransport.INTERNET_RELAY, relayFirst[0].second)
+        assertEquals("wss://relay.example.com/ws", relayFirst[0].first)
+        assertEquals(ActiveTransport.LAN_DIRECT, relayFirst[1].second)
+
+        assertTrue(PcConnectionManager.shouldPreferRelay(TransportMode.AUTO, null))
+        assertTrue(PcConnectionManager.shouldPreferRelay(TransportMode.RELAY_ONLY, null))
+        assertEquals(false, PcConnectionManager.shouldPreferRelay(TransportMode.LAN_ONLY, null))
+    }
 }

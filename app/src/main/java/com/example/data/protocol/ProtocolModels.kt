@@ -49,7 +49,9 @@ data class InnerMessage(
     val errorMessage: String? = null,
     val paused: Boolean? = null,
     val activeWindowTitle: String? = null,
-    val liveTypingEnabled: Boolean? = null
+    val liveTypingEnabled: Boolean? = null,
+    val relayUrl: String? = null,
+    val roomId: String? = null
 )
 
 @Serializable

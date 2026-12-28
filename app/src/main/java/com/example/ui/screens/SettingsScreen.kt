@@ -126,8 +126,9 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = relayUrlDraft,
                         onValueChange = { relayUrlDraft = it },
-                        label = { Text("Internet Relay WebSocket URL (optional)") },
-                        placeholder = { Text("wss://your-relay.example.com/ws") },
+                        label = { Text("Relay URL (for Mobile Data ↔ PC Ethernet)") },
+                        placeholder = { Text("wss://your-relay.onrender.com/ws") },
+                        supportingText = { Text("Pair once on same network. Adding a deployed relay-server URL lets phone & PC connect across different networks with AES-256 encryption.") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()

@@ -56,6 +56,7 @@ public sealed class Phone2PcServer : IDisposable
     public int ClipboardThreshold { get; set; } = 250;
 
     public event Action<ConnectedDeviceInfo?>? ConnectionChanged;
+    public event Action<string>? RelayStatusChanged;
     public event Action<ReceivedTextRecord>? TextReceived;
     public event Action<string>? LogMessage;
 
@@ -84,17 +85,38 @@ public sealed class Phone2PcServer : IDisposable
 
     public PairingPayload BuildPairingPayload()
     {
+        var normalizedRelay = NormalizeRelayUrl(RelayUrl);
         return new PairingPayload
         {
             Version = 1,
             PcId = PcId,
             PcName = PcName,
             LanUrls = GetLocalIPv4Addresses().Select(ip => $"ws://{ip}:{Port}/ws").ToList(),
-            RelayUrl = string.IsNullOrWhiteSpace(RelayUrl) ? null : RelayUrl.Trim(),
+            RelayUrl = string.IsNullOrWhiteSpace(normalizedRelay) ? null : normalizedRelay,
             RoomId = string.IsNullOrWhiteSpace(RoomId) ? null : RoomId.Trim(),
             Token = AuthToken,
             EncKey = EncKeyBase64
         };
+    }
+
+    public static string NormalizeRelayUrl(string? raw)
+    {
+        var trimmed = (raw ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+
+        if (trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            trimmed = "wss://" + trimmed["https://".Length..];
+        else if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            trimmed = "ws://" + trimmed["http://".Length..];
+        else if (!trimmed.StartsWith("wss://", StringComparison.OrdinalIgnoreCase) &&
+                 !trimmed.StartsWith("ws://", StringComparison.OrdinalIgnoreCase))
+            trimmed = "wss://" + trimmed;
+
+        trimmed = trimmed.TrimEnd('/');
+        if (!trimmed.EndsWith("/ws", StringComparison.OrdinalIgnoreCase))
+            trimmed += "/ws";
+
+        return trimmed;
     }
 
     public void Start()
@@ -112,7 +134,12 @@ public sealed class Phone2PcServer : IDisposable
 
         if (!string.IsNullOrWhiteSpace(RelayUrl) && !string.IsNullOrWhiteSpace(RoomId))
         {
+            RelayStatusChanged?.Invoke("Connecting to Encrypted Relay…");
             _ = Task.Run(() => RunRelayClientLoopAsync(ct), ct);
+        }
+        else
+        {
+            RelayStatusChanged?.Invoke("Not configured — LAN / Hotspot only");
         }
     }
 
@@ -149,6 +176,7 @@ public sealed class Phone2PcServer : IDisposable
 
     public async Task BroadcastStatusAsync()
     {
+        var normalizedRelay = NormalizeRelayUrl(RelayUrl);
         var status = new InnerMessage
         {
             Id = Guid.NewGuid().ToString(),
@@ -156,7 +184,9 @@ public sealed class Phone2PcServer : IDisposable
             MsgType = "pc_status",
             Paused = IsTypingPaused,
             LiveTypingEnabled = LiveTypingEnabled,
-            ActiveWindowTitle = _injector.GetActiveWindowTitle()
+            ActiveWindowTitle = _injector.GetActiveWindowTitle(),
+            RelayUrl = string.IsNullOrWhiteSpace(normalizedRelay) ? null : normalizedRelay,
+            RoomId = string.IsNullOrWhiteSpace(RoomId) ? null : RoomId.Trim()
         };
         List<WebSocket> snapshot;
         lock (_socketsLock) { snapshot = _activeSockets.ToList(); }
@@ -252,28 +282,41 @@ public sealed class Phone2PcServer : IDisposable
 
     private async Task RunRelayClientLoopAsync(CancellationToken ct)
     {
+        var normalizedUrl = NormalizeRelayUrl(RelayUrl);
+        if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var relayUri) ||
+            (relayUri.Scheme != "wss" && relayUri.Scheme != "ws"))
+        {
+            RelayStatusChanged?.Invoke("Invalid Relay URL — use wss://your-relay/ws");
+            LogMessage?.Invoke($"Invalid Relay URL: {RelayUrl}");
+            return;
+        }
+
         var attempt = 0;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 using var ws = new ClientWebSocket();
-                await ws.ConnectAsync(new Uri(RelayUrl), ct);
+                ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+                RelayStatusChanged?.Invoke("Connecting to Encrypted Relay…");
+                await ws.ConnectAsync(relayUri, ct);
                 var join = new WireEnvelope
                 {
                     Version = 1,
                     Type = "relay_join",
-                    RoomId = RoomId,
+                    RoomId = RoomId.Trim(),
                     Role = "pc"
                 };
                 await SendRawAsync(ws, JsonSerializer.Serialize(join, _jsonOptions), ct);
-                LogMessage?.Invoke("Connected to Internet Relay room");
+                RelayStatusChanged?.Invoke("Relay online — ready for mobile data & different networks");
+                LogMessage?.Invoke($"Connected to Encrypted Relay ({normalizedUrl})");
                 attempt = 0;
                 await HandleWebSocketSessionAsync(ws, "Encrypted Relay", ct);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
+                RelayStatusChanged?.Invoke($"Relay reconnecting ({ex.Message})");
                 LogMessage?.Invoke($"Relay reconnect pending: {ex.Message}");
             }
 
@@ -362,6 +405,14 @@ public sealed class Phone2PcServer : IDisposable
                     if (inner == null) continue;
 
                     await ProcessInnerMessageAsync(ws, inner, deviceInfo?.DeviceName ?? "Android", ct);
+                }
+                else if (env.Type == "relay_peer_online")
+                {
+                    LogMessage?.Invoke("Mobile peer joined relay room");
+                }
+                else if (env.Type == "relay_peer_offline")
+                {
+                    LogMessage?.Invoke("Mobile peer disconnected from relay room");
                 }
             }
         }

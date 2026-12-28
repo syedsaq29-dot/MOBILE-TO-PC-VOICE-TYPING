@@ -123,6 +123,12 @@ public sealed class InnerMessage
 
     [JsonPropertyName("liveTypingEnabled")]
     public bool? LiveTypingEnabled { get; set; }
+
+    [JsonPropertyName("relayUrl")]
+    public string? RelayUrl { get; set; }
+
+    [JsonPropertyName("roomId")]
+    public string? RoomId { get; set; }
 }
 
 public sealed class LanBeacon
