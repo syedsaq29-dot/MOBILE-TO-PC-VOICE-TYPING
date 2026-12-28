@@ -141,4 +141,7 @@ public sealed class LanBeacon
 
     [JsonPropertyName("requiresPairing")]
     public bool RequiresPairing { get; set; } = true;
+
+    [JsonPropertyName("lanUrls")]
+    public List<string> LanUrls { get; set; } = new();
 }

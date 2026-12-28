@@ -253,6 +253,7 @@
                                         <TextBlock Text="{Binding LastTargetWindowText, StringFormat='Target App: {0}'}" FontSize="13" Foreground="#1769FF" FontWeight="SemiBold" Margin="0,8,0,4"/>
                                         <TextBlock Text="{Binding LanEndpointsText, StringFormat='LAN Endpoints: {0}'}" FontSize="12" Foreground="#4B5563" TextWrapping="Wrap"/>
                                         <TextBlock Text="AES-256-GCM End-to-End Encrypted • Duplicate Protection Active" FontSize="12" Foreground="#10B981" Margin="0,6,0,0"/>
+                                        <TextBlock Text="Pair once, stay paired — works offline on local Wi-Fi or mobile hotspot with zero internet." FontSize="11.5" Foreground="#6B7280" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Border>
 

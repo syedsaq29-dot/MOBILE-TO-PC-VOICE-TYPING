@@ -114,6 +114,7 @@ fun HomeScreen(
     onDismissManualPair: () -> Unit,
     onConfirmManualPair: (String, String, String, String, String, String) -> Unit,
     onScanLanClick: () -> Unit,
+    onReconnectDiscoveredPc: (com.example.data.protocol.LanBeacon) -> Unit,
     onRequestClearPcInput: () -> Unit,
     onSendSpecialKey: (String) -> Unit,
     onNavigateKeyboard: () -> Unit,
@@ -270,9 +271,10 @@ fun HomeScreen(
                                         val ms = connectionState.latencyMs?.let { " • ${it}ms" }.orEmpty()
                                         "Typing into: $win$ms"
                                     }
-                                    isConnecting -> "Establishing encrypted tunnel to ${pairedPc?.pcName ?: "PC"}…"
-                                    pairedPc != null -> connectionState.lastError ?: "Tap Connect PC to resume session"
-                                    else -> "Scan the QR code in NEXVORA Desktop"
+                                    isConnecting -> "Finding ${pairedPc?.pcName ?: "PC"} over Wi-Fi / hotspot…"
+                                    pairedPc != null -> connectionState.lastError
+                                        ?: "Paired permanently • Works offline over Wi-Fi or hotspot"
+                                    else -> "Scan the QR code once in NEXVORA Desktop"
                                 }
                                 Text(
                                     text = sub,
@@ -408,8 +410,17 @@ fun HomeScreen(
                                             )
                                         }
                                     }
-                                    FilledTonalButton(onClick = onOpenQrScanner) {
-                                        Text("Pair QR")
+                                    val isAlreadyPaired = pairedPc?.pcId == beacon.pcId
+                                    FilledTonalButton(
+                                        onClick = {
+                                            if (isAlreadyPaired) {
+                                                onReconnectDiscoveredPc(beacon)
+                                            } else {
+                                                onOpenQrScanner()
+                                            }
+                                        }
+                                    ) {
+                                        Text(if (isAlreadyPaired) "Reconnect" else "Pair QR")
                                     }
                                 }
                             }

@@ -1,6 +1,11 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -70,7 +75,18 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
     private val lanDiscovery = LanDiscoveryService(application)
     private val ocrEngine = OcrEngine(application)
     private val voiceManager = VoiceDictationManager(application)
-    private val connectionManager = PcConnectionManager { settingsStore.ensureDeviceId() }
+    private val connectionManager = PcConnectionManager(
+        deviceIdProvider = { settingsStore.ensureDeviceId() },
+        onResolveLanUrls = { pairing ->
+            lanDiscovery.resolveLanUrlsForPc(pairing.pcId)
+        },
+        onLanUrlsUpdated = { updatedPairing ->
+            settingsStore.savePairedPc(updatedPairing)
+        }
+    )
+    private val connectivityManager =
+        application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     val settings: StateFlow<AppSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
@@ -122,6 +138,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+        registerOfflineLanNetworkCallback()
 
         viewModelScope.launch {
             connectionManager.events.collect { event ->
@@ -183,6 +200,7 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
 
     fun disconnectPc() {
         connectionManager.disconnect()
+        _uiMessages.tryEmit("Disconnected (still paired — tap Connect PC anytime)")
     }
 
     fun setQrScannerVisible(visible: Boolean) {
@@ -267,8 +285,58 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
             val pcs = lanDiscovery.discoverPcs()
             _dashboardState.update { it.copy(discoveredPcs = pcs, isScanningLan = false) }
             if (pcs.isEmpty()) {
-                _uiMessages.tryEmit("No NEXVORA Desktop found on current Wi-Fi")
+                _uiMessages.tryEmit("No NEXVORA Desktop found on current Wi-Fi or hotspot")
+                return@launch
             }
+            val paired = settings.value.pairedPc
+            val matching = if (paired != null) pcs.firstOrNull { it.pcId == paired.pcId } else null
+            if (matching != null && paired != null) {
+                reconnectWithBeacon(matching, paired)
+            }
+        }
+    }
+
+    fun reconnectDiscoveredPc(beacon: LanBeacon) {
+        val paired = settings.value.pairedPc ?: return
+        if (beacon.pcId != paired.pcId) return
+        viewModelScope.launch {
+            reconnectWithBeacon(beacon, paired)
+        }
+    }
+
+    private suspend fun reconnectWithBeacon(beacon: LanBeacon, paired: PairingPayload) {
+        val freshUrls = LanDiscoveryService.extractUrls(beacon)
+        val merged = PcConnectionManager.mergeLanUrls(freshUrls, paired.lanUrls)
+        val updated = paired.copy(pcName = beacon.pcName.ifBlank { paired.pcName }, lanUrls = merged)
+        if (updated != paired) {
+            settingsStore.savePairedPc(updated)
+        }
+        val current = settings.value
+        connectionManager.connect(
+            pairing = updated,
+            mode = current.transportMode,
+            relayOverride = current.customRelayUrl,
+            autoReconnect = current.autoReconnect
+        )
+        _uiMessages.tryEmit("Found paired PC ${updated.pcName} — connecting automatically")
+    }
+
+    private fun registerOfflineLanNetworkCallback() {
+        val cm = connectivityManager ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (settings.value.pairedPc != null && settings.value.autoReconnect) {
+                    connectionManager.triggerImmediateReconnect()
+                }
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching {
+            cm.registerNetworkCallback(request, callback)
+            networkCallback = callback
         }
     }
 
@@ -618,6 +686,10 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
 
     override fun onCleared() {
         super.onCleared()
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         voiceManager.destroy()
         connectionManager.disconnect()
     }

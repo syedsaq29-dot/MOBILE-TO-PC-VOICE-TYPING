@@ -70,7 +70,9 @@ sealed interface ConnectionEvent {
 data class TextDiff(val backspaceCount: Int, val insertText: String)
 
 class PcConnectionManager(
-    private val deviceIdProvider: suspend () -> String
+    private val deviceIdProvider: suspend () -> String,
+    private val onResolveLanUrls: (suspend (PairingPayload) -> List<String>)? = null,
+    private val onLanUrlsUpdated: (suspend (PairingPayload) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -102,6 +104,7 @@ class PcConnectionManager(
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
     private var lastPingSentAtMs: Long = 0L
+    private var lastDiscoveryAttemptMs: Long = 0L
 
     fun connect(
         pairing: PairingPayload,
@@ -119,6 +122,27 @@ class PcConnectionManager(
 
         candidateUrls = buildCandidateUrls(pairing, mode, customRelayUrl)
         if (candidateUrls.isEmpty()) {
+            // Try offline LAN discovery before giving up if LAN mode is allowed
+            if ((mode == TransportMode.AUTO || mode == TransportMode.LAN_ONLY) && onResolveLanUrls != null) {
+                scope.launch {
+                    val found = onResolveLanUrls.invoke(pairing)
+                    if (found.isNotEmpty() && !manualDisconnect) {
+                        val updated = applyDiscoveredUrls(pairing, found)
+                        candidateUrls = buildCandidateUrls(updated, mode, customRelayUrl)
+                        urlIndex = 0
+                        openNextCandidate(isReconnect = false)
+                    } else {
+                        _state.update {
+                            it.copy(
+                                status = ConnectionStatus.DISCONNECTED,
+                                signalQuality = SignalQuality.OFFLINE,
+                                lastError = "No LAN or Relay endpoint available. Re-scan PC QR code or configure a Relay URL."
+                            )
+                        }
+                    }
+                }
+                return
+            }
             _state.update {
                 it.copy(
                     status = ConnectionStatus.DISCONNECTED,
@@ -129,6 +153,32 @@ class PcConnectionManager(
             return
         }
         openNextCandidate(isReconnect = false)
+    }
+
+    /**
+     * Triggers an immediate reconnect (and fresh LAN IP lookup) when Wi-Fi or a hotspot becomes available.
+     * Respects manual disconnect so we never surprise-connect after the user taps Disconnect.
+     */
+    fun triggerImmediateReconnect() {
+        if (manualDisconnect) return
+        val pairing = currentPairing ?: return
+        if (_state.value.status == ConnectionStatus.CONNECTED) return
+        reconnectJob?.cancel()
+        reconnectAttempt = 0
+        urlIndex = 0
+        lastDiscoveryAttemptMs = 0L
+        if (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY) {
+            scope.launch {
+                val resolved = resolveAndPersistLanUrls(pairing)
+                val targetPairing = resolved ?: pairing
+                candidateUrls = buildCandidateUrls(targetPairing, currentMode, customRelayUrl)
+                if (!manualDisconnect && _state.value.status != ConnectionStatus.CONNECTED && candidateUrls.isNotEmpty()) {
+                    openNextCandidate(isReconnect = true)
+                }
+            }
+        } else {
+            openNextCandidate(isReconnect = true)
+        }
     }
 
     fun disconnect(clearQueue: Boolean = false) {
@@ -472,6 +522,22 @@ class PcConnectionManager(
 
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
+            val shouldDiscoverLan = (currentMode == TransportMode.AUTO || currentMode == TransportMode.LAN_ONLY) &&
+                onResolveLanUrls != null &&
+                (System.currentTimeMillis() - lastDiscoveryAttemptMs >= 4000L)
+
+            val pairing = currentPairing
+            if (shouldDiscoverLan && pairing != null) {
+                val updated = resolveAndPersistLanUrls(pairing)
+                if (updated != null && !manualDisconnect) {
+                    candidateUrls = buildCandidateUrls(updated, currentMode, customRelayUrl)
+                    urlIndex = 0
+                    reconnectAttempt = 0
+                    openNextCandidate(isReconnect = true)
+                    return@launch
+                }
+            }
+
             val backoffMs = (1000L * (1L shl reconnectAttempt.coerceAtMost(3))).coerceAtMost(8000L)
             reconnectAttempt++
             urlIndex++
@@ -480,6 +546,24 @@ class PcConnectionManager(
                 openNextCandidate(isReconnect = true)
             }
         }
+    }
+
+    private suspend fun resolveAndPersistLanUrls(pairing: PairingPayload): PairingPayload? {
+        val resolver = onResolveLanUrls ?: return null
+        lastDiscoveryAttemptMs = System.currentTimeMillis()
+        val discovered = runCatching { resolver(pairing) }.getOrDefault(emptyList())
+        if (discovered.isEmpty()) return null
+        return applyDiscoveredUrls(pairing, discovered)
+    }
+
+    private suspend fun applyDiscoveredUrls(pairing: PairingPayload, discoveredUrls: List<String>): PairingPayload {
+        val merged = mergeLanUrls(discoveredUrls, pairing.lanUrls)
+        val updated = if (merged != pairing.lanUrls) pairing.copy(lanUrls = merged) else pairing
+        currentPairing = updated
+        if (updated != pairing) {
+            runCatching { onLanUrlsUpdated?.invoke(updated) }
+        }
+        return updated
     }
 
     companion object {
@@ -499,6 +583,14 @@ class PcConnectionManager(
                 list.add(relay to ActiveTransport.INTERNET_RELAY)
             }
             return list
+        }
+
+        fun mergeLanUrls(freshUrls: List<String>, existingUrls: List<String>): List<String> {
+            return (freshUrls + existingUrls)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(8)
         }
 
         fun computeTextDiff(previous: String, current: String): TextDiff {

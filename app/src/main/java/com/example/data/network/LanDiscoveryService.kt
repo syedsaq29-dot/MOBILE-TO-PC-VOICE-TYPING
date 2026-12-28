@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import com.example.data.protocol.LanBeacon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 
 class LanDiscoveryService(private val context: Context) {
@@ -17,6 +20,13 @@ class LanDiscoveryService(private val context: Context) {
     companion object {
         const val DISCOVERY_PORT = 49216
         const val DISCOVERY_QUERY = "PHONE2PC_DISCOVER_V1"
+
+        fun extractUrls(beacon: LanBeacon): List<String> {
+            return (beacon.lanUrls + beacon.wsUrl)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
     }
 
     suspend fun discoverPcs(timeoutMs: Int = 1800): List<LanBeacon> = withContext(Dispatchers.IO) {
@@ -29,43 +39,54 @@ class LanDiscoveryService(private val context: Context) {
 
         var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket().apply {
+            val activeSocket = DatagramSocket().apply {
                 broadcast = true
-                soTimeout = 450
+                soTimeout = 350
             }
+            socket = activeSocket
 
             val queryBytes = DISCOVERY_QUERY.toByteArray(Charsets.UTF_8)
-            val targets = buildSet {
-                add(InetAddress.getByName("255.255.255.255"))
-                runCatching {
-                    val dhcp = wifiManager?.dhcpInfo
-                    if (dhcp != null && dhcp.netmask != 0) {
-                        val broadcastInt = (dhcp.ipAddress and dhcp.netmask) or dhcp.netmask.inv()
-                        val quads = ByteArray(4) { i -> ((broadcastInt shr (i * 8)) and 0xFF).toByte() }
-                        add(InetAddress.getByAddress(quads))
+            val targets = collectBroadcastTargets(wifiManager)
+
+            fun sendProbes() {
+                targets.forEach { address ->
+                    runCatching {
+                        activeSocket.send(DatagramPacket(queryBytes, queryBytes.size, address, DISCOVERY_PORT))
                     }
                 }
             }
 
-            targets.forEach { address ->
-                runCatching {
-                    socket.send(DatagramPacket(queryBytes, queryBytes.size, address, DISCOVERY_PORT))
-                }
-            }
+            sendProbes()
 
             val deadline = System.currentTimeMillis() + timeoutMs
-            val buffer = ByteArray(2048)
+            var sentSecondProbe = false
+            val buffer = ByteArray(4096)
             while (System.currentTimeMillis() < deadline) {
                 val packet = DatagramPacket(buffer, buffer.size)
                 try {
-                    socket.receive(packet)
+                    activeSocket.receive(packet)
                     val payload = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
                     val beacon = runCatching { json.decodeFromString<LanBeacon>(payload) }.getOrNull()
-                    if (beacon != null) {
-                        discovered[beacon.pcId] = beacon
+                    if (beacon != null && beacon.pcId.isNotBlank()) {
+                        // Also synthesize URL from actual UDP sender IP so offline hotspot / multi-NIC always works
+                        val senderIp = packet.address?.hostAddress?.takeIf { !it.isNullOrBlank() }
+                        val senderUrl = senderIp?.let { "ws://$it:${beacon.port}/ws" }
+                        val mergedUrls = buildList {
+                            if (senderUrl != null) add(senderUrl)
+                            addAll(beacon.lanUrls)
+                            if (beacon.wsUrl.isNotBlank()) add(beacon.wsUrl)
+                        }.distinct()
+                        discovered[beacon.pcId] = beacon.copy(
+                            wsUrl = senderUrl ?: beacon.wsUrl,
+                            lanUrls = mergedUrls
+                        )
                     }
                 } catch (_: SocketTimeoutException) {
-                    // Continue until deadline
+                    if (!sentSecondProbe) {
+                        sentSecondProbe = true
+                        delay(80)
+                        sendProbes()
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -77,5 +98,40 @@ class LanDiscoveryService(private val context: Context) {
             }
         }
         discovered.values.toList()
+    }
+
+    suspend fun resolveLanUrlsForPc(pcId: String, timeoutMs: Int = 1400): List<String> {
+        if (pcId.isBlank()) return emptyList()
+        val match = discoverPcs(timeoutMs = timeoutMs).firstOrNull { it.pcId == pcId } ?: return emptyList()
+        return extractUrls(match)
+    }
+
+    private fun collectBroadcastTargets(wifiManager: WifiManager?): Set<InetAddress> = buildSet {
+        add(InetAddress.getByName("255.255.255.255"))
+
+        // Enumerate all active IPv4 interfaces (covers Wi-Fi, Ethernet, USB tethering, AND offline Mobile Hotspot)
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
+            while (interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                if (!iface.isUp || iface.isLoopback) continue
+                iface.interfaceAddresses.forEach { ifAddr ->
+                    if (ifAddr.address is Inet4Address) {
+                        ifAddr.broadcast?.let { add(it) }
+                    }
+                }
+            }
+        }
+
+        // Also check WifiManager DHCP broadcast as fallback on older Android builds
+        runCatching {
+            @Suppress("DEPRECATION")
+            val dhcp = wifiManager?.dhcpInfo
+            if (dhcp != null && dhcp.netmask != 0) {
+                val broadcastInt = (dhcp.ipAddress and dhcp.netmask) or dhcp.netmask.inv()
+                val quads = ByteArray(4) { i -> ((broadcastInt shr (i * 8)) and 0xFF).toByte() }
+                add(InetAddress.getByAddress(quads))
+            }
+        }
     }
 }

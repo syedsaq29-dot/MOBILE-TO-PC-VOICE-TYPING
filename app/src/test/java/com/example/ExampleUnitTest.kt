@@ -2,7 +2,9 @@ package com.example
 
 import com.example.data.local.TransportMode
 import com.example.data.network.ActiveTransport
+import com.example.data.network.LanDiscoveryService
 import com.example.data.network.PcConnectionManager
+import com.example.data.protocol.LanBeacon
 import com.example.data.protocol.PairingPayload
 import com.example.ui.viewmodel.Phone2PcViewModel
 import com.example.ui.viewmodel.TextFormatStyle
@@ -88,5 +90,63 @@ class ExampleUnitTest {
         val decoded = json.decodeFromString<PairingPayload>(encoded)
         assertEquals(original, decoded)
         assertTrue(encoded.contains("\"lanUrls\""))
+    }
+
+    @Test
+    fun mergeLanUrls_prependsFreshUrlsDeduplicatesAndCapsAtEight() {
+        val fresh = listOf(
+            "  ws://192.168.43.10:49215/ws  ",
+            "",
+            "ws://192.168.1.2:49215/ws",
+            "ws://192.168.43.10:49215/ws"
+        )
+        val existing = (1..9).map { "ws://192.168.1.$it:49215/ws" } + "   "
+
+        val merged = PcConnectionManager.mergeLanUrls(fresh, existing)
+        assertEquals(8, merged.size)
+        assertEquals("ws://192.168.43.10:49215/ws", merged[0])
+        assertEquals("ws://192.168.1.2:49215/ws", merged[1])
+        assertEquals(merged.distinct().size, merged.size)
+        assertTrue(merged.none { it.isBlank() })
+    }
+
+    @Test
+    fun lanBeacon_deserializesLegacyAndNewJson() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val legacyJson = """{"pcId":"pc-old","pcName":"OldPC","wsUrl":"ws://192.168.1.5:49215/ws","port":49215}"""
+        val legacyDecoded = json.decodeFromString<LanBeacon>(legacyJson)
+        assertEquals("pc-old", legacyDecoded.pcId)
+        assertEquals(emptyList<String>(), legacyDecoded.lanUrls)
+
+        val modern = LanBeacon(
+            pcId = "pc-new",
+            pcName = "Workstation",
+            wsUrl = "ws://192.168.43.5:49215/ws",
+            port = 49215,
+            requiresPairing = true,
+            lanUrls = listOf("ws://192.168.43.5:49215/ws", "ws://192.168.1.5:49215/ws")
+        )
+        val encoded = json.encodeToString(modern)
+        val decoded = json.decodeFromString<LanBeacon>(encoded)
+        assertEquals(modern, decoded)
+    }
+
+    @Test
+    fun extractUrls_combinesLanUrlsAndWsUrlWithoutDuplicates() {
+        val beacon = LanBeacon(
+            pcId = "pc-1",
+            pcName = "HomePC",
+            wsUrl = " ws://192.168.1.20:49215/ws ",
+            port = 49215,
+            lanUrls = listOf(
+                "ws://192.168.43.12:49215/ws",
+                "ws://192.168.1.20:49215/ws",
+                ""
+            )
+        )
+        assertEquals(
+            listOf("ws://192.168.43.12:49215/ws", "ws://192.168.1.20:49215/ws"),
+            LanDiscoveryService.extractUrls(beacon)
+        )
     }
 }

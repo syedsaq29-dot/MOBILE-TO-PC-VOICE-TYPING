@@ -277,6 +277,7 @@ fun NexvoraAppShell(
                                 onDismissManualPair = { viewModel.setManualPairVisible(false) },
                                 onConfirmManualPair = viewModel::pairManually,
                                 onScanLanClick = viewModel::scanLanForPcs,
+                                onReconnectDiscoveredPc = viewModel::reconnectDiscoveredPc,
                                 onRequestClearPcInput = { viewModel.setClearPcConfirmVisible(true) },
                                 onSendSpecialKey = viewModel::sendSpecialKey,
                                 onNavigateKeyboard = { navigateTab(KeyboardRoute) },

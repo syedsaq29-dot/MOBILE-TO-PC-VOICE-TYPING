@@ -38,6 +38,7 @@ public sealed class Phone2PcServer : IDisposable
     private TcpListener? _tcpListener;
     private UdpClient? _udpResponder;
     private readonly List<WebSocket> _activeSockets = new();
+    private readonly Dictionary<WebSocket, ConnectedDeviceInfo> _socketDevices = new();
     private readonly object _socketsLock = new();
 
     public string PcId { get; private set; } = string.Empty;
@@ -129,6 +130,7 @@ public sealed class Phone2PcServer : IDisposable
         {
             snapshot = _activeSockets.ToList();
             _activeSockets.Clear();
+            _socketDevices.Clear();
         }
         foreach (var ws in snapshot)
         {
@@ -293,7 +295,11 @@ public sealed class Phone2PcServer : IDisposable
                             transportLabel,
                             DateTimeOffset.Now
                         );
-                        lock (_socketsLock) { _activeSockets.Add(ws); }
+                        lock (_socketsLock)
+                        {
+                            _activeSockets.Add(ws);
+                            _socketDevices[ws] = deviceInfo;
+                        }
                         ConnectionChanged?.Invoke(deviceInfo);
                         await SendRawAsync(ws, JsonSerializer.Serialize(new WireEnvelope { Type = "auth_ok" }, _jsonOptions), ct);
                         await BroadcastStatusAsync();
@@ -335,10 +341,21 @@ public sealed class Phone2PcServer : IDisposable
         }
         finally
         {
-            lock (_socketsLock) { _activeSockets.Remove(ws); }
-            if (authenticated)
+            ConnectedDeviceInfo? remainingDevice = null;
+            var shouldNotify = false;
+            lock (_socketsLock)
             {
-                ConnectionChanged?.Invoke(null);
+                _activeSockets.Remove(ws);
+                _socketDevices.Remove(ws);
+                if (authenticated)
+                {
+                    shouldNotify = true;
+                    remainingDevice = _socketDevices.Values.LastOrDefault();
+                }
+            }
+            if (shouldNotify)
+            {
+                ConnectionChanged?.Invoke(remainingDevice);
             }
         }
     }
@@ -477,14 +494,16 @@ public sealed class Phone2PcServer : IDisposable
                 var query = Encoding.UTF8.GetString(result.Buffer).Trim();
                 if (query == "PHONE2PC_DISCOVER_V1")
                 {
-                    var primaryIp = GetLocalIPv4Addresses().FirstOrDefault() ?? "127.0.0.1";
+                    var ips = GetLocalIPv4Addresses();
+                    var primaryIp = ips.FirstOrDefault() ?? "127.0.0.1";
                     var beacon = new LanBeacon
                     {
                         PcId = PcId,
                         PcName = PcName,
                         WsUrl = $"ws://{primaryIp}:{Port}/ws",
                         Port = Port,
-                        RequiresPairing = true
+                        RequiresPairing = true,
+                        LanUrls = ips.Select(ip => $"ws://{ip}:{Port}/ws").ToList()
                     };
                     var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(beacon, _jsonOptions));
                     await _udpResponder.SendAsync(bytes, bytes.Length, result.RemoteEndPoint);
@@ -500,20 +519,29 @@ public sealed class Phone2PcServer : IDisposable
 
     public static List<string> GetLocalIPv4Addresses()
     {
-        var results = new List<string>();
+        var preferred = new List<string>();
+        var fallback = new List<string>();
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
             if (ni.OperationalStatus != OperationalStatus.Up) continue;
             if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+            var desc = (ni.Description ?? string.Empty).ToLowerInvariant();
+            var isVirtual = desc.Contains("virtual") || desc.Contains("wsl") || desc.Contains("hyper-v") || desc.Contains("vmware") || desc.Contains("vbox");
             foreach (var addr in ni.GetIPProperties().UnicastAddresses)
             {
-                if (addr.Address.AddressFamily == AddressFamily.InterNetwork)
+                if (addr.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                var ip = addr.Address.ToString();
+                if (ip.StartsWith("169.254.") || isVirtual)
                 {
-                    results.Add(addr.Address.ToString());
+                    fallback.Add(ip);
+                }
+                else
+                {
+                    preferred.Add(ip);
                 }
             }
         }
-        return results;
+        return preferred.Concat(fallback).Distinct().ToList();
     }
 
     public void Dispose()

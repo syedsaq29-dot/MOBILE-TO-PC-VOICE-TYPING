@@ -148,8 +148,8 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(6.dp))
                     SettingsSwitchRow(
-                        title = "Auto-Reconnect",
-                        subtitle = "Automatically recover connection after Wi-Fi drops",
+                        title = "Auto-Reconnect (No Re-Pairing)",
+                        subtitle = "Remembers your PC forever and auto-discovers IP changes on offline Wi-Fi or mobile hotspot",
                         checked = settings.autoReconnect,
                         onCheckedChange = onSetAutoReconnect
                     )

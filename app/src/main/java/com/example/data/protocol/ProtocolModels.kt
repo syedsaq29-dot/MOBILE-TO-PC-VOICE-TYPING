@@ -58,7 +58,8 @@ data class LanBeacon(
     val pcName: String,
     val wsUrl: String,
     val port: Int,
-    val requiresPairing: Boolean = true
+    val requiresPairing: Boolean = true,
+    val lanUrls: List<String> = emptyList()
 )
 
 object ProtocolKeys {
