@@ -8,8 +8,13 @@ on:
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
+      - 'metadata.json'
+      - 'debug.keystore.base64'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-android:
@@ -34,9 +39,11 @@ jobs:
       - name: Cache Gradle packages
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate debug.keystore if missing
+      - name: Restore debug.keystore (preserves in-place upgrades)
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -46,14 +53,41 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run Android Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
-
       - name: Build Debug APK (Installable on Android)
         run: ./gradlew :app:assembleDebug --stacktrace
 
-      - name: Upload NEXVORA Android APK
+      - name: Prepare NEXVORA-Android.apk
+        run: |
+          APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found in app/build/outputs/apk/debug" >&2
+            exit 1
+          fi
+          cp "$APK_PATH" NEXVORA-Android.apk
+          ls -lh NEXVORA-Android.apk
+
+      - name: Upload NEXVORA Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: NEXVORA-Android-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: NEXVORA-Android.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Direct APK Download to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest \
+              --title "NEXVORA Latest Builds" \
+              --notes "Direct mobile download for Android APK (NEXVORA-Android.apk) and Windows installer (NEXVORA-Setup.exe)." \
+              --latest || true
+          fi
+          gh release upload latest NEXVORA-Android.apk --clobber
+          echo "### Direct Android APK Download" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Download **NEXVORA-Android.apk** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Or download **NEXVORA-Android-APK** from the **Artifacts** section below on this page." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run Android Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace

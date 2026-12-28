@@ -8,6 +8,9 @@ on:
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -50,3 +53,25 @@ jobs:
           path: |
             windows-desktop/installer/output/NEXVORA-Setup.exe
             windows-desktop/publish/**
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish Direct Installer Download to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = "windows-desktop\installer\output\NEXVORA-Setup.exe"
+          gh release view latest 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest `
+              --title "NEXVORA Latest Builds" `
+              --notes "Direct mobile download for Android APK (NEXVORA-Android.apk) and Windows installer (NEXVORA-Setup.exe)." `
+              --latest
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "Release 'latest' may already exist; proceeding to upload."
+            }
+          }
+          gh release upload latest $exe --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "### Direct Windows Installer Download" >> $env:GITHUB_STEP_SUMMARY
+          "- [Download **NEXVORA-Setup.exe** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> $env:GITHUB_STEP_SUMMARY

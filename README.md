@@ -30,11 +30,10 @@ You do **not** need Android Studio or Visual Studio on a PC to build installable
 2. **Automatic Cloud Builds**:
    - Any changes under `app/` automatically trigger **Build NEXVORA Android APK** (`.github/workflows/build-android.yml`) on `ubuntu-latest`.
    - Any changes under `windows-desktop/` automatically trigger **Build NEXVORA Windows Installer** (`.github/workflows/build-windows.yml`) on `windows-latest`.
-3. **Download Artifacts in Chrome on Android**:
-   - Open your GitHub repository in Chrome -> tap **Actions** -> select the latest workflow run.
-   - Scroll to **Artifacts**:
-     - Download **`NEXVORA-Android-APK`**, unzip, and tap the `.apk` to install on Android.
-     - Download **`NEXVORA-Windows-Installer`**, transfer/download `NEXVORA-Setup.exe` onto your Windows PC, and run the installer.
+3. **Download Directly on Android (No Unzip Needed)**:
+   - Open your GitHub repository in Chrome -> tap **Releases** -> **NEXVORA Latest Builds**.
+   - Tap **`NEXVORA-Android.apk`** to download and install directly on Android, or **`NEXVORA-Setup.exe`** to install on Windows PC.
+   - *(Alternatively, open **Actions** -> latest workflow run -> **Artifacts** to download the zipped `NEXVORA-Android-APK` or `NEXVORA-Windows-Installer`.)*
 
 ---
 
