@@ -54,9 +54,6 @@ import com.example.data.voice.VoiceDictationManager
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.GlassCard
 import com.example.ui.components.NexvoraLogoMark
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandViolet
 import com.example.ui.theme.ThemePreference
 import kotlin.math.roundToInt
 
@@ -84,7 +81,7 @@ fun SettingsScreen(
     var dstTransMenuOpen by remember { mutableStateOf(false) }
     var showUnpairConfirm by remember { mutableStateOf(false) }
 
-    AtmosphericBackground(accentColors = listOf(BrandViolet, BrandBlue, BrandCyan)) {
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -92,9 +89,9 @@ fun SettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
@@ -405,9 +402,14 @@ fun SettingsScreen(
                     }
                 }
 
-                GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Keyboard, contentDescription = null, tint = BrandBlue)
+                        Icon(
+                            Icons.Rounded.Keyboard,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text("PC Shortcuts & Troubleshooting", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
@@ -421,7 +423,12 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Rounded.Security, contentDescription = null, tint = BrandViolet, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "AES-256-GCM end-to-end encryption protects every packet. OCR runs locally on-device.",
@@ -431,12 +438,12 @@ fun SettingsScreen(
                     }
                 }
 
-                GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        NexvoraLogoMark(size = 44.dp)
+                        NexvoraLogoMark(size = 36.dp)
                         Column {
                             Text(
                                 "About NEXVORA",
@@ -444,7 +451,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "Connect Beyond Limits. • v1.0.0",
+                                "Connect Beyond Limits. • v${com.example.BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

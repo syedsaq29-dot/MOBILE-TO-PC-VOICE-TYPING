@@ -23,6 +23,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private int _clipboardThreshold;
     private bool _startWithWindows;
     private bool _minimizeToTray;
+    private string _themeMode;
     private string _keyboardActivityText = "Idle — ready for live or full-text input";
     private string _voiceInputStatusText = "Standby — tap Voice on Android to dictate";
     private string _scannerActivityText = "Ready — scan documents on Android to insert text";
@@ -44,6 +45,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _clipboardThreshold = _config.ClipboardThreshold;
         _startWithWindows = _config.StartWithWindows;
         _minimizeToTray = _config.MinimizeToTray;
+        _themeMode = string.IsNullOrWhiteSpace(_config.ThemeMode) ? "System" : _config.ThemeMode;
 
         foreach (var rec in ConfigStore.LoadHistory())
         {
@@ -283,6 +285,54 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             ConfigStore.SaveConfig(_config);
             OnPropertyChanged();
         }
+    }
+
+    public string ThemeMode
+    {
+        get => _themeMode;
+        set
+        {
+            var normalized = value switch
+            {
+                "Dark" or "Light" or "System" => value,
+                _ => "System"
+            };
+            if (_themeMode == normalized) return;
+            _themeMode = normalized;
+            _config.ThemeMode = normalized;
+            ConfigStore.SaveConfig(_config);
+            ThemeManager.ApplyTheme(normalized, System.Windows.Application.Current?.MainWindow);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsSystemThemeSelected));
+            OnPropertyChanged(nameof(IsLightThemeSelected));
+            OnPropertyChanged(nameof(IsDarkThemeSelected));
+            OnPropertyChanged(nameof(ThemeToggleLabel));
+        }
+    }
+
+    public bool IsSystemThemeSelected
+    {
+        get => ThemeMode == "System";
+        set { if (value) ThemeMode = "System"; }
+    }
+
+    public bool IsLightThemeSelected
+    {
+        get => ThemeMode == "Light";
+        set { if (value) ThemeMode = "Light"; }
+    }
+
+    public bool IsDarkThemeSelected
+    {
+        get => ThemeMode == "Dark";
+        set { if (value) ThemeMode = "Dark"; }
+    }
+
+    public string ThemeToggleLabel => ThemeManager.ResolveIsDark(ThemeMode) ? "Light Mode" : "Dark Mode";
+
+    public void ToggleThemeMode()
+    {
+        ThemeMode = ThemeManager.ResolveIsDark(ThemeMode) ? "Light" : "Dark";
     }
 
     public void SaveRelayAndRestart()

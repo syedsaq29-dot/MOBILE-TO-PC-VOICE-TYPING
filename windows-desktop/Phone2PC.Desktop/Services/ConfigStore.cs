@@ -18,6 +18,7 @@ public sealed class DesktopConfig
     public int ClipboardThreshold { get; set; } = 250;
     public bool StartWithWindows { get; set; } = false;
     public bool MinimizeToTray { get; set; } = true;
+    public string ThemeMode { get; set; } = "System";
 }
 
 public static class ConfigStore

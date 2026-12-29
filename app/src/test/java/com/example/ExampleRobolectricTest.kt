@@ -11,9 +11,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.ocr.NormalizedCropRect
 import com.example.data.protocol.CryptoEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +73,8 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_scanner").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("scanner_camera_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_gallery_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_pdf_button").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("nav_history").performClick()
         composeRule.waitForIdle()
@@ -78,5 +83,23 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_title").assertIsDisplayed()
+    }
+
+    @Test
+    fun normalizedCropRect_clampsAndConvertsToPixels() {
+        assertTrue(NormalizedCropRect().isFullImage())
+
+        val partial = NormalizedCropRect(left = 0.25f, top = 0.1f, right = 0.75f, bottom = 0.6f)
+        assertFalse(partial.isFullImage())
+        val bounds = partial.toPixelBounds(bitmapWidth = 1000, bitmapHeight = 2000)
+        assertEquals(250, bounds.x)
+        assertEquals(200, bounds.y)
+        assertEquals(500, bounds.width)
+        assertEquals(1000, bounds.height)
+
+        val invalid = NormalizedCropRect(left = 0.99f, top = 0.99f, right = 0.1f, bottom = 0.2f).clamped()
+        assertEquals(0.08f, invalid.width, 1e-4f)
+        assertEquals(0.08f, invalid.height, 1e-4f)
+        assertTrue(invalid.right <= 1f && invalid.bottom <= 1f)
     }
 }

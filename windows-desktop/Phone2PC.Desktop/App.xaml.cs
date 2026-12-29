@@ -31,6 +31,7 @@ public partial class App : System.Windows.Application
 
         _viewModel = new MainViewModel();
         _mainWindow = new MainWindow(_viewModel);
+        Phone2PC.Desktop.Services.ThemeManager.ApplyTheme(_viewModel.ThemeMode, _mainWindow);
 
         SetupTrayIcon();
 

@@ -21,6 +21,7 @@ import com.example.data.network.LanDiscoveryService
 import com.example.data.network.PcConnectionManager
 import com.example.data.ocr.OcrEngine
 import com.example.data.ocr.OcrLanguage
+import com.example.data.ocr.PdfDocumentHelper
 import com.example.data.ocr.TranslatorEngine
 import com.example.data.protocol.LanBeacon
 import com.example.data.protocol.MessageSources
@@ -57,7 +58,14 @@ data class ScannerUiState(
     val isProcessing: Boolean = false,
     val isDownloadingModel: Boolean = false,
     val lastPageCount: Int = 0,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val pdfPickerUri: Uri? = null,
+    val pdfDisplayName: String = "",
+    val pdfPageCount: Int = 0,
+    val isRenderingPdf: Boolean = false,
+    val croppingImageIndex: Int? = null,
+    val croppingSourceUri: Uri? = null,
+    val croppingTitle: String = "Crop Image"
 )
 
 data class DashboardUiState(
@@ -502,6 +510,140 @@ class Phone2PcViewModel(application: Application) : AndroidViewModel(application
             val item = updated.removeAt(fromIndex)
             updated.add(toIndex, item)
             state.copy(selectedImages = updated)
+        }
+    }
+
+    fun openPdfForSelection(uri: Uri) {
+        viewModelScope.launch {
+            _scannerState.update { it.copy(isRenderingPdf = true, errorMessage = null) }
+            PdfDocumentHelper.inspectPdf(getApplication(), uri)
+                .onSuccess { info ->
+                    _scannerState.update {
+                        it.copy(
+                            pdfPickerUri = uri,
+                            pdfDisplayName = info.displayName,
+                            pdfPageCount = info.pageCount,
+                            isRenderingPdf = false
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _scannerState.update {
+                        it.copy(
+                            isRenderingPdf = false,
+                            errorMessage = err.message ?: "Could not open PDF file"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissPdfPicker() {
+        _scannerState.update {
+            it.copy(
+                pdfPickerUri = null,
+                pdfDisplayName = "",
+                pdfPageCount = 0,
+                isRenderingPdf = false
+            )
+        }
+    }
+
+    fun addPdfPages(pageIndices: List<Int>) {
+        val pdfUri = _scannerState.value.pdfPickerUri ?: return
+        if (pageIndices.isEmpty()) return
+        viewModelScope.launch {
+            _scannerState.update { it.copy(isRenderingPdf = true, errorMessage = null) }
+            val renderedUris = mutableListOf<Uri>()
+            var failureMessage: String? = null
+            for (pageIndex in pageIndices.sorted()) {
+                val res = PdfDocumentHelper.renderPdfPageToCacheFile(getApplication(), pdfUri, pageIndex)
+                res.onSuccess { renderedUris.add(it) }
+                    .onFailure { err -> failureMessage = err.message ?: "Failed to render PDF page ${pageIndex + 1}" }
+            }
+            _scannerState.update { state ->
+                state.copy(
+                    selectedImages = state.selectedImages + renderedUris,
+                    pdfPickerUri = null,
+                    pdfDisplayName = "",
+                    pdfPageCount = 0,
+                    isRenderingPdf = false,
+                    errorMessage = failureMessage
+                )
+            }
+            if (renderedUris.isNotEmpty()) {
+                _uiMessages.tryEmit("Added ${renderedUris.size} PDF page${if (renderedUris.size == 1) "" else "s"}")
+            }
+        }
+    }
+
+    fun cropAndAddPdfPage(pageIndex: Int) {
+        val pdfUri = _scannerState.value.pdfPickerUri ?: return
+        viewModelScope.launch {
+            _scannerState.update { it.copy(isRenderingPdf = true, errorMessage = null) }
+            PdfDocumentHelper.renderPdfPageToCacheFile(getApplication(), pdfUri, pageIndex)
+                .onSuccess { renderedUri ->
+                    _scannerState.update {
+                        it.copy(
+                            isRenderingPdf = false,
+                            croppingImageIndex = null,
+                            croppingSourceUri = renderedUri,
+                            croppingTitle = "Crop PDF Page ${pageIndex + 1}"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _scannerState.update {
+                        it.copy(
+                            isRenderingPdf = false,
+                            errorMessage = err.message ?: "Failed to render PDF page ${pageIndex + 1}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun openCropForSelectedImage(index: Int) {
+        val state = _scannerState.value
+        if (index !in state.selectedImages.indices) return
+        _scannerState.update {
+            it.copy(
+                croppingImageIndex = index,
+                croppingSourceUri = state.selectedImages[index],
+                croppingTitle = "Crop Image #${index + 1}"
+            )
+        }
+    }
+
+    fun applyCroppedImage(croppedUri: Uri) {
+        val wasDirectPdfCrop = _scannerState.value.croppingImageIndex == null
+        _scannerState.update { state ->
+            val idx = state.croppingImageIndex
+            val updatedImages = if (idx != null && idx in state.selectedImages.indices) {
+                state.selectedImages.toMutableList().apply { set(idx, croppedUri) }
+            } else {
+                state.selectedImages + croppedUri
+            }
+            state.copy(
+                selectedImages = updatedImages,
+                pdfPickerUri = if (wasDirectPdfCrop) null else state.pdfPickerUri,
+                pdfDisplayName = if (wasDirectPdfCrop) "" else state.pdfDisplayName,
+                pdfPageCount = if (wasDirectPdfCrop) 0 else state.pdfPageCount,
+                croppingImageIndex = null,
+                croppingSourceUri = null,
+                croppingTitle = "Crop Image"
+            )
+        }
+        _uiMessages.tryEmit(if (wasDirectPdfCrop) "Cropped PDF page added" else "Crop applied")
+    }
+
+    fun dismissCropDialog() {
+        _scannerState.update {
+            it.copy(
+                croppingImageIndex = null,
+                croppingSourceUri = null,
+                croppingTitle = "Crop Image"
+            )
         }
     }
 

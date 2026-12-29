@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,20 +45,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.HistoryEntity
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.GlassCard
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandOrange
-import com.example.ui.theme.BrandViolet
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import java.text.SimpleDateFormat
@@ -88,7 +85,7 @@ fun HistoryScreen(
 
     val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
-    AtmosphericBackground(accentColors = listOf(BrandBlue, BrandCyan, BrandViolet)) {
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -96,9 +93,9 @@ fun HistoryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .widthIn(max = 680.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -106,7 +103,7 @@ fun HistoryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Sent History",
+                        "History",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.testTag("history_title")
@@ -114,8 +111,10 @@ fun HistoryScreen(
                     if (items.isNotEmpty()) {
                         OutlinedButton(
                             onClick = { showClearConfirm = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("history_clear_all_button")
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("history_clear_all_button")
                         ) {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -127,10 +126,14 @@ fun HistoryScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search sent messages…") },
+                    placeholder = { Text("Search sent text…") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -161,28 +164,27 @@ fun HistoryScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        GlassCard(cornerRadius = 24.dp, modifier = Modifier.padding(16.dp)) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(12.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = BrandViolet,
-                                    modifier = Modifier.size(46.dp)
-                                )
-                                Text(
-                                    text = if (items.isEmpty()) {
-                                        "No transfers logged yet. Messages sent via Keyboard, Voice, or Image Scanner appear here."
-                                    } else {
-                                        "No history items match your current filter."
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = if (items.isEmpty()) {
+                                    "Sent messages from Keyboard, Voice, and Scanner appear here."
+                                } else {
+                                    "No items match your search."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 } else {
@@ -192,14 +194,8 @@ fun HistoryScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(filtered, key = { it.id }) { item ->
-                            val badgeColor = when (item.source) {
-                                "voice" -> BrandViolet
-                                "ocr" -> BrandOrange
-                                else -> BrandBlue
-                            }
-
                             GlassCard(
-                                cornerRadius = 20.dp,
+                                cornerRadius = 16.dp,
                                 contentPadding = PaddingValues(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -208,28 +204,11 @@ fun HistoryScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Surface(
-                                            color = badgeColor.copy(alpha = 0.14f),
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text(
-                                                text = item.source.uppercase(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = badgeColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = "${item.targetPcName} • ${formatter.format(Date(item.timestampMs))}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        text = "${item.source.uppercase()} · ${item.targetPcName} · ${formatter.format(Date(item.timestampMs))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
 
                                     Icon(
                                         imageVector = if (item.delivered) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
@@ -239,7 +218,7 @@ fun HistoryScreen(
                                     )
                                 }
 
-                                Spacer(Modifier.size(8.dp))
+                                Spacer(Modifier.height(8.dp))
 
                                 Text(
                                     text = item.content,
@@ -272,7 +251,7 @@ fun HistoryScreen(
                                     Spacer(Modifier.width(4.dp))
                                     FilledTonalButton(
                                         onClick = { onResend(item) },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
                                         Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -291,7 +270,7 @@ fun HistoryScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear Sent History?") },
+            title = { Text("Clear History?") },
             text = { Text("All locally saved history entries on this phone will be permanently deleted.") },
             confirmButton = {
                 Button(

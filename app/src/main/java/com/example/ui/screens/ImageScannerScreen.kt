@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +36,15 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +75,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -80,12 +86,8 @@ import com.example.data.ocr.OcrLanguage
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.ConnectionStatusPill
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientActionButton
-import com.example.ui.theme.BrandOrange
-import com.example.ui.theme.BrandPink
-import com.example.ui.theme.BrandViolet
-import com.example.ui.theme.GradientScanner
-import com.example.ui.theme.GradientScannerTheme
+import com.example.ui.components.ImageCropDialog
+import com.example.ui.components.PdfPagePickerDialog
 import com.example.ui.viewmodel.ScannerUiState
 import com.example.ui.viewmodel.TextFormatStyle
 import java.io.File
@@ -102,6 +104,13 @@ fun ImageScannerScreen(
     onAddImages: (List<Uri>) -> Unit,
     onRemoveImage: (Int) -> Unit,
     onMoveImage: (Int, Int) -> Unit,
+    onOpenPdf: (Uri) -> Unit,
+    onDismissPdfPicker: () -> Unit,
+    onAddPdfPages: (List<Int>) -> Unit,
+    onCropPdfPage: (Int) -> Unit,
+    onOpenCropImage: (Int) -> Unit,
+    onApplyCrop: (Uri) -> Unit,
+    onDismissCrop: () -> Unit,
     onRunOcr: () -> Unit,
     onUpdateExtractedText: (String) -> Unit,
     onFormatExtractedText: (TextFormatStyle) -> Unit,
@@ -162,7 +171,23 @@ fun ImageScannerScreen(
         }
     }
 
-    AtmosphericBackground(accentColors = listOf(BrandOrange, BrandPink, BrandViolet)) {
+    val pdfFallbackLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            onOpenPdf(uri)
+        }
+    }
+
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onOpenPdf(uri)
+        }
+    }
+
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -170,9 +195,9 @@ fun ImageScannerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 ConnectionStatusPill(
@@ -181,9 +206,8 @@ fun ImageScannerScreen(
                 )
 
                 GlassCard(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 18.dp,
                     contentPadding = PaddingValues(16.dp),
-                    borderColors = listOf(BrandOrange.copy(alpha = 0.35f), BrandViolet.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -193,12 +217,12 @@ fun ImageScannerScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Document & Screenshot OCR",
+                                "Image & PDF to Text",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "${currentOcrLanguage.displayName} • ${currentOcrLanguage.engineLabel}",
+                                "${currentOcrLanguage.displayName} · ${currentOcrLanguage.engineLabel}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -207,7 +231,9 @@ fun ImageScannerScreen(
                             FilledTonalButton(
                                 onClick = { langMenuExpanded = true },
                                 shape = RoundedCornerShape(50),
-                                modifier = Modifier.testTag("scanner_language_button")
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("scanner_language_button")
                             ) {
                                 Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -239,16 +265,14 @@ fun ImageScannerScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
+                    // Camera & Gallery Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        GradientActionButton(
-                            text = "Camera",
-                            icon = Icons.Rounded.CameraAlt,
-                            gradientColors = GradientScanner,
+                        Button(
                             onClick = {
                                 val granted = ContextCompat.checkSelfPermission(
                                     context,
@@ -267,11 +291,17 @@ fun ImageScannerScreen(
                                     cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                 }
                             },
-                            height = 50.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("scanner_camera_button")
-                        )
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Camera", maxLines = 1)
+                        }
 
                         FilledTonalButton(
                             onClick = {
@@ -279,48 +309,96 @@ fun ImageScannerScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
+                                .height(48.dp)
                                 .testTag("scanner_gallery_button")
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Gallery")
+                            Text("Gallery", maxLines = 1)
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
+
+                    // Prominent Full-Width PDF Document Upload Button
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                            }.onFailure {
+                                pdfFallbackLauncher.launch("application/pdf")
+                            }
+                        },
+                        enabled = !scannerState.isRenderingPdf,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("scanner_pdf_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.PictureAsPdf,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Upload PDF Document", maxLines = 1)
+                    }
+
+                    if (scannerState.isRenderingPdf && scannerState.pdfPickerUri == null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "Opening PDF…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
 
                     if (scannerState.selectedImages.isEmpty()) {
                         Surface(
-                            color = BrandOrange.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(20.dp),
+                                modifier = Modifier.padding(22.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.DocumentScanner,
                                     contentDescription = null,
-                                    tint = BrandOrange,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(30.dp)
                                 )
                                 Text(
-                                    "Snap a photo or select screenshots. Text is extracted locally on your device.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    "Take a photo, pick images, or import a PDF. Select pages and crop before extracting text on your device.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
                     } else {
                         Text(
-                            text = "${scannerState.selectedImages.size} image(s) ready",
-                            style = MaterialTheme.typography.labelLarge
+                            text = "${scannerState.selectedImages.size} page(s) ready · Tap crop to trim",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(8.dp))
 
@@ -330,16 +408,20 @@ fun ImageScannerScreen(
                         ) {
                             itemsIndexed(scannerState.selectedImages) { index, uri ->
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.width(136.dp)
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier.width(156.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(6.dp)) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(118.dp)
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(RoundedCornerShape(10.dp))
                                         ) {
                                             AsyncImage(
                                                 model = uri,
@@ -348,16 +430,16 @@ fun ImageScannerScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                             Surface(
-                                                color = BrandViolet,
-                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                                                shape = RoundedCornerShape(6.dp),
                                                 modifier = Modifier
                                                     .align(Alignment.TopStart)
                                                     .padding(4.dp)
                                             ) {
                                                 Text(
-                                                    text = "#${index + 1}",
+                                                    text = "${index + 1}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -366,7 +448,7 @@ fun ImageScannerScreen(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .background(
-                                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
                                                         RoundedCornerShape(50)
                                                     )
                                             ) {
@@ -379,7 +461,8 @@ fun ImageScannerScreen(
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             IconButton(
                                                 onClick = { onMoveImage(index, index - 1) },
@@ -389,6 +472,17 @@ fun ImageScannerScreen(
                                                     Icons.AutoMirrored.Rounded.ArrowBack,
                                                     contentDescription = "Move page left",
                                                     modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onOpenCropImage(index) },
+                                                modifier = Modifier.testTag("scanner_crop_page_${index + 1}")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Crop,
+                                                    contentDescription = "Crop page ${index + 1}",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                             IconButton(
@@ -411,8 +505,8 @@ fun ImageScannerScreen(
 
                         if (scannerState.isProcessing) {
                             Surface(
-                                color = BrandViolet.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -420,29 +514,32 @@ fun ImageScannerScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         if (scannerState.isDownloadingModel) {
                                             "Downloading ${currentOcrLanguage.displayName} OCR pack…"
                                         } else {
-                                            "Extracting Text Locally…"
+                                            "Extracting text…"
                                         },
                                         style = MaterialTheme.typography.labelLarge
                                     )
                                 }
                             }
                         } else {
-                            GradientActionButton(
-                                text = "Extract Text",
-                                icon = Icons.Rounded.DocumentScanner,
-                                gradientColors = GradientScannerTheme,
+                            Button(
                                 onClick = onRunOcr,
-                                height = 52.dp,
+                                shape = RoundedCornerShape(12.dp),
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(48.dp)
                                     .testTag("scanner_extract_button")
-                            )
+                            ) {
+                                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Extract Text")
+                            }
                         }
                     }
 
@@ -458,8 +555,8 @@ fun ImageScannerScreen(
 
                 if (settings.translationEnabled && settings.translationSourceCode != settings.translationTargetCode) {
                     Surface(
-                        color = BrandViolet.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(12.dp)
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -468,7 +565,7 @@ fun ImageScannerScreen(
                             Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Sending will translate ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}",
+                                text = "Sending translates ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}",
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -476,8 +573,8 @@ fun ImageScannerScreen(
                 }
 
                 GlassCard(
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(14.dp),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
@@ -486,14 +583,17 @@ fun ImageScannerScreen(
                             textFieldValue = next
                             onUpdateExtractedText(next.text)
                         },
-                        label = { Text("Extracted Text Editor") },
-                        placeholder = { Text("Extracted text appears here for review or editing…") },
+                        placeholder = { Text("Extracted text appears here…") },
                         minLines = 7,
                         maxLines = 16,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 190.dp)
+                            .heightIn(min = 180.dp)
                             .testTag("scanner_extracted_text_input")
                     )
 
@@ -518,7 +618,7 @@ fun ImageScannerScreen(
                         FilterChip(
                             selected = false,
                             onClick = { clipboard.setText(AnnotatedString(textFieldValue.text)) },
-                            label = { Text("Copy Text") },
+                            label = { Text("Copy") },
                             leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         )
                         FilterChip(
@@ -545,24 +645,27 @@ fun ImageScannerScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        GradientActionButton(
-                            text = if (isTranslating) "Translating…" else "Send to PC",
-                            icon = Icons.AutoMirrored.Rounded.Send,
-                            gradientColors = GradientScannerTheme,
-                            enabled = scannerState.extractedText.isNotBlank() && !isTranslating,
+                        Button(
                             onClick = { onSendText(null) },
-                            height = 52.dp,
+                            enabled = scannerState.extractedText.isNotBlank() && !isTranslating,
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("scanner_send_all_button")
-                        )
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isTranslating) "Translating…" else "Send to PC")
+                        }
 
                         if (selectedText.isNotBlank()) {
                             OutlinedButton(
                                 onClick = { onSendText(selectedText) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .height(52.dp)
+                                    .height(48.dp)
                                     .testTag("scanner_send_selected_button")
                             ) {
                                 Text("Send Selected")
@@ -572,5 +675,28 @@ fun ImageScannerScreen(
                 }
             }
         }
+    }
+
+    val pdfUri = scannerState.pdfPickerUri
+    if (pdfUri != null && scannerState.pdfPageCount > 0) {
+        PdfPagePickerDialog(
+            pdfUri = pdfUri,
+            displayName = scannerState.pdfDisplayName,
+            pageCount = scannerState.pdfPageCount,
+            isRenderingPages = scannerState.isRenderingPdf,
+            onAddPages = onAddPdfPages,
+            onCropPage = onCropPdfPage,
+            onDismiss = onDismissPdfPicker
+        )
+    }
+
+    val cropUri = scannerState.croppingSourceUri
+    if (cropUri != null) {
+        ImageCropDialog(
+            sourceUri = cropUri,
+            title = scannerState.croppingTitle,
+            onApplyCrop = onApplyCrop,
+            onDismiss = onDismissCrop
+        )
     }
 }

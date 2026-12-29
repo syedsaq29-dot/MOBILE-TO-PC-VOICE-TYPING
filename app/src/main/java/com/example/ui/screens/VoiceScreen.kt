@@ -41,13 +41,16 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -59,9 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -76,13 +76,6 @@ import com.example.data.voice.VoiceUiState
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.ConnectionStatusPill
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientActionButton
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandPurple
-import com.example.ui.theme.BrandViolet
-import com.example.ui.theme.GradientVoice
-import com.example.ui.theme.GradientVoiceTheme
 
 @Composable
 fun VoiceScreen(
@@ -127,21 +120,18 @@ fun VoiceScreen(
     val isListening = voiceState.dictationState == DictationState.LISTENING
     val isPaused = voiceState.dictationState == DictationState.PAUSED
 
-    val waveTransition = rememberInfiniteTransition(label = "voice_waves")
-    val phase1 by waveTransition.animateFloat(
+    val waveTransition = rememberInfiniteTransition(label = "voice_pulse")
+    val phase by waveTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
-        label = "wave1"
-    )
-    val phase2 by waveTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "wave2"
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
+        label = "pulse"
     )
 
-    AtmosphericBackground(accentColors = listOf(BrandViolet, BrandBlue, BrandPurple)) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val errorColor = MaterialTheme.colorScheme.error
+
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -149,9 +139,9 @@ fun VoiceScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 ConnectionStatusPill(
@@ -160,38 +150,38 @@ fun VoiceScreen(
                 )
 
                 if (!hasMicPermission) {
-                    GlassCard(
-                        cornerRadius = 22.dp,
-                        borderColors = listOf(BrandViolet.copy(alpha = 0.4f), BrandBlue.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Microphone Permission Required",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            "Microphone access needed",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "NEXVORA uses your microphone solely for speech-to-text dictation. Audio is never stored.",
+                            "Used solely for speech-to-text dictation. Audio is never stored.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(10.dp))
-                        GradientActionButton(
-                            text = "Grant Microphone Access",
-                            icon = Icons.Rounded.Mic,
-                            gradientColors = GradientVoiceTheme,
+                        Spacer(Modifier.height(12.dp))
+                        Button(
                             onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            modifier = Modifier.testTag("voice_grant_permission_button")
-                        )
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("voice_grant_permission_button")
+                        ) {
+                            Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Allow Microphone")
+                        }
                     }
                 }
 
-                // Purple & Blue Voice Stage Card
+                // Minimal Voice Stage
                 GlassCard(
-                    cornerRadius = 28.dp,
+                    cornerRadius = 18.dp,
                     contentPadding = PaddingValues(20.dp),
-                    borderColors = listOf(BrandViolet.copy(alpha = 0.35f), BrandBlue.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -203,9 +193,11 @@ fun VoiceScreen(
                             FilledTonalButton(
                                 onClick = { langMenuExpanded = true },
                                 shape = RoundedCornerShape(50),
-                                modifier = Modifier.testTag("voice_language_button")
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("voice_language_button")
                             ) {
-                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(currentLangLabel)
                             }
@@ -225,47 +217,34 @@ fun VoiceScreen(
                             }
                         }
 
-                        // Circular Sound-Wave Animation + Gradient Microphone
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(190.dp)
+                            modifier = Modifier.size(164.dp)
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val minR = size.minDimension * 0.27f
-                                val maxR = size.minDimension * 0.49f
-                                val rmsGain = if (isListening) (voiceState.rmsDb / 14f).coerceIn(0f, 0.35f) else 0f
-
+                                val minR = size.minDimension * 0.30f
+                                val maxR = size.minDimension * 0.48f
                                 if (isListening) {
-                                    listOf(phase1, (phase1 + 0.5f) % 1f, phase2).forEachIndexed { idx, p ->
-                                        val r = minR + (maxR - minR) * p * (1f + rmsGain)
-                                        val alpha = (1f - p).coerceIn(0f, 1f) * 0.45f
-                                        drawCircle(
-                                            color = if (idx % 2 == 0) BrandViolet.copy(alpha = alpha) else BrandBlue.copy(alpha = alpha),
-                                            radius = r,
-                                            style = Stroke(width = 4.dp.toPx())
-                                        )
-                                    }
+                                    val r = minR + (maxR - minR) * phase
+                                    val alpha = (1f - phase).coerceIn(0f, 1f) * 0.40f
+                                    drawCircle(
+                                        color = errorColor.copy(alpha = alpha),
+                                        radius = r,
+                                        style = Stroke(width = 2.5.dp.toPx())
+                                    )
                                 } else {
                                     drawCircle(
-                                        brush = Brush.linearGradient(GradientVoiceTheme),
-                                        radius = minR * 1.18f,
-                                        alpha = 0.16f
+                                        color = primaryColor.copy(alpha = 0.08f),
+                                        radius = minR * 1.18f
                                     )
                                 }
                             }
 
                             Box(
                                 modifier = Modifier
-                                    .size(98.dp)
-                                    .shadow(16.dp, CircleShape, ambientColor = BrandViolet, spotColor = BrandBlue)
+                                    .size(92.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (isListening) {
-                                            Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEC4899)))
-                                        } else {
-                                            Brush.linearGradient(GradientVoiceTheme)
-                                        }
-                                    )
+                                    .background(if (isListening) errorColor else primaryColor)
                                     .clickable {
                                         if (!hasMicPermission) {
                                             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -281,20 +260,20 @@ fun VoiceScreen(
                                 Icon(
                                     imageVector = if (isListening) Icons.Rounded.Pause else Icons.Rounded.Mic,
                                     contentDescription = if (isListening) "Pause dictation" else "Start dictation",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(44.dp)
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(38.dp)
                                 )
                             }
                         }
 
                         Text(
                             text = when (voiceState.dictationState) {
-                                DictationState.LISTENING -> "Listening… speak naturally"
-                                DictationState.PAUSED -> "Paused — tap mic or Resume"
-                                DictationState.IDLE -> "Tap the microphone to start speaking"
+                                DictationState.LISTENING -> "Listening…"
+                                DictationState.PAUSED -> "Paused"
+                                DictationState.IDLE -> "Tap to dictate"
                             },
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -307,7 +286,9 @@ fun VoiceScreen(
                                             onStartOrResume()
                                         }
                                     },
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -316,7 +297,8 @@ fun VoiceScreen(
                             } else {
                                 OutlinedButton(
                                     onClick = onPause,
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(48.dp)
                                 ) {
                                     Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -327,8 +309,10 @@ fun VoiceScreen(
                             if (isListening || isPaused) {
                                 OutlinedButton(
                                     onClick = onStop,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.testTag("voice_stop_button")
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("voice_stop_button")
                                 ) {
                                     Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(4.dp))
@@ -339,8 +323,8 @@ fun VoiceScreen(
 
                         AnimatedVisibility(visible = voiceState.partialTranscript.isNotBlank()) {
                             Surface(
-                                color = BrandViolet.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -362,7 +346,7 @@ fun VoiceScreen(
                 }
 
                 GlassCard(
-                    cornerRadius = 20.dp,
+                    cornerRadius = 16.dp,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -372,7 +356,7 @@ fun VoiceScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Continuous Dictation", style = MaterialTheme.typography.titleSmall)
+                            Text("Continuous dictation", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "Keep listening across pauses",
                                 style = MaterialTheme.typography.bodySmall,
@@ -381,16 +365,19 @@ fun VoiceScreen(
                         }
                         Switch(checked = continuousDictation, onCheckedChange = onToggleContinuous)
                     }
-                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Send to PC", style = MaterialTheme.typography.titleSmall)
+                            Text("Auto-send to PC", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "Type spoken text straight into Word or Notepad",
+                                "Insert spoken text automatically",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -414,8 +401,9 @@ fun VoiceScreen(
                     ).forEach { (label, token) ->
                         FilledTonalButton(
                             onClick = { onInsertToken(token) },
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.height(48.dp)
                         ) {
                             Text(label)
                         }
@@ -423,18 +411,21 @@ fun VoiceScreen(
                 }
 
                 GlassCard(
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(14.dp),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
                         value = transcript,
                         onValueChange = onTranscriptChanged,
-                        label = { Text("Recognized Text Preview") },
-                        placeholder = { Text("Your dictated words appear here…") },
+                        placeholder = { Text("Recognized text appears here…") },
                         minLines = 4,
                         maxLines = 8,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("voice_transcript_input")
@@ -446,22 +437,25 @@ fun VoiceScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        GradientActionButton(
-                            text = "Send to PC",
-                            icon = Icons.AutoMirrored.Rounded.Send,
-                            gradientColors = GradientVoice,
-                            enabled = transcript.isNotBlank(),
+                        Button(
                             onClick = onSendTranscript,
-                            height = 50.dp,
+                            enabled = transcript.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("voice_send_button")
-                        )
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Send to PC")
+                        }
                         OutlinedButton(
                             onClick = onClearTranscript,
                             enabled = transcript.isNotBlank(),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.height(50.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp)
                         ) {
                             Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))

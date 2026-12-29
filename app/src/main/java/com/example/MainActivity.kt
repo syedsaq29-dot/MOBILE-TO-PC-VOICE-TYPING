@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -43,7 +41,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -65,12 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -97,12 +89,7 @@ import com.example.ui.screens.ImageScannerScreen
 import com.example.ui.screens.KeyboardScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VoiceScreen
-import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.MidnightNavy
-import com.example.ui.theme.MidnightNavyDeep
-import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NexvoraTheme
-import com.example.ui.theme.RoyalViolet
 import com.example.ui.viewmodel.Phone2PcViewModel
 import kotlinx.coroutines.delay
 
@@ -284,7 +271,8 @@ fun NexvoraAppShell(
                                 onNavigateVoice = { navigateTab(VoiceRoute) },
                                 onNavigateScanner = { navigateTab(ScannerRoute) },
                                 onNavigateHistory = { navigateTab(HistoryRoute) },
-                                onResendHistory = viewModel::resendHistoryItem
+                                onResendHistory = viewModel::resendHistoryItem,
+                                onToggleTheme = viewModel::setThemePreference
                             )
                         }
 
@@ -338,6 +326,13 @@ fun NexvoraAppShell(
                                 onAddImages = viewModel::addScannedImages,
                                 onRemoveImage = viewModel::removeScannedImage,
                                 onMoveImage = viewModel::moveScannedImage,
+                                onOpenPdf = viewModel::openPdfForSelection,
+                                onDismissPdfPicker = viewModel::dismissPdfPicker,
+                                onAddPdfPages = viewModel::addPdfPages,
+                                onCropPdfPage = viewModel::cropAndAddPdfPage,
+                                onOpenCropImage = viewModel::openCropForSelectedImage,
+                                onApplyCrop = viewModel::applyCroppedImage,
+                                onDismissCrop = viewModel::dismissCropDialog,
                                 onRunOcr = viewModel::runOcrOnSelectedImages,
                                 onUpdateExtractedText = viewModel::updateExtractedText,
                                 onFormatExtractedText = viewModel::formatExtractedText,
@@ -399,41 +394,16 @@ fun NexvoraAppShell(
                 )
             }
 
-            // NEXVORA Animated Brand Splash Overlay
+            // Clean Minimal Brand Splash Overlay
             AnimatedVisibility(
                 visible = showSplash,
-                enter = fadeIn(tween(220)),
-                exit = fadeOut(tween(380))
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(260))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(listOf(MidnightNavyDeep, MidnightNavy))
-                        )
-                        .drawBehind {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(ElectricBlue.copy(alpha = 0.36f), Color.Transparent),
-                                    center = Offset(size.width * 0.28f, size.height * 0.36f),
-                                    radius = size.maxDimension * 0.48f
-                                )
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(RoyalViolet.copy(alpha = 0.30f), Color.Transparent),
-                                    center = Offset(size.width * 0.72f, size.height * 0.44f),
-                                    radius = size.maxDimension * 0.45f
-                                )
-                            )
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(NeonCyan.copy(alpha = 0.24f), Color.Transparent),
-                                    center = Offset(size.width * 0.50f, size.height * 0.62f),
-                                    radius = size.maxDimension * 0.42f
-                                )
-                            )
-                        },
+                        .background(MaterialTheme.colorScheme.background),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -441,28 +411,13 @@ fun NexvoraAppShell(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.scale(splashScale)
                     ) {
-                        NexvoraLogoMark(size = 104.dp)
-                        Spacer(Modifier.height(20.dp))
+                        NexvoraLogoMark(size = 64.dp)
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             text = "NEXVORA",
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Connect Beyond Limits.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = NeonCyan.copy(alpha = 0.92f)
-                        )
-                        Spacer(Modifier.height(24.dp))
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .width(140.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(50)),
-                            color = NeonCyan,
-                            trackColor = Color.White.copy(alpha = 0.16f)
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
                 }

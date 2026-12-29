@@ -40,6 +40,9 @@ public partial class MainWindow : Window
 
     private void HideToTray_Click(object sender, RoutedEventArgs e) => Hide();
 
+    private void ToggleTheme_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.ToggleThemeMode();
+
     private void CopyPairingJson_Click(object sender, RoutedEventArgs e) =>
         _viewModel.CopyPairingJsonToClipboard();
 

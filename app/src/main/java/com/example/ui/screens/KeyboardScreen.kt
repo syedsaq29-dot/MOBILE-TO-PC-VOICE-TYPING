@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,8 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -63,12 +69,6 @@ import com.example.data.protocol.ProtocolKeys
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.ConnectionStatusPill
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientActionButton
-import com.example.ui.theme.BrandBlue
-import com.example.ui.theme.BrandCyan
-import com.example.ui.theme.BrandViolet
-import com.example.ui.theme.GradientKeyboard
-import com.example.ui.theme.GradientPrimaryCta
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
@@ -112,7 +112,7 @@ fun KeyboardScreen(
         }
     }
 
-    AtmosphericBackground(accentColors = listOf(BrandBlue, BrandCyan, BrandViolet)) {
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -120,9 +120,9 @@ fun KeyboardScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 680.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 ConnectionStatusPill(
@@ -131,8 +131,8 @@ fun KeyboardScreen(
                 )
 
                 GlassCard(
-                    cornerRadius = 20.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    cornerRadius = 16.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -142,12 +142,12 @@ fun KeyboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Live Typing Mode",
-                                style = MaterialTheme.typography.titleMedium,
+                                "Live typing",
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Stream characters to your PC as you type",
+                                "Stream characters to PC as you type",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -164,18 +164,17 @@ fun KeyboardScreen(
                     AssistChip(
                         onClick = {},
                         label = {
-                            Text("Auto-Translate: ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}")
+                            Text("Auto-translate: ${settings.translationSourceCode.uppercase()} -> ${settings.translationTargetCode.uppercase()}")
                         },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                     )
                 }
 
                 GlassCard(
-                    cornerRadius = 24.dp,
-                    contentPadding = PaddingValues(14.dp),
-                    borderColors = listOf(BrandBlue.copy(alpha = 0.25f), BrandCyan.copy(alpha = 0.25f)),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
@@ -186,18 +185,17 @@ fun KeyboardScreen(
                                 onTextChanged(next.text)
                             }
                         },
-                        label = { Text("Wireless Keyboard Editor") },
-                        placeholder = { Text("Type with your phone keyboard…") },
+                        placeholder = { Text("Type here to send to your PC…") },
                         minLines = 6,
                         maxLines = 12,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BrandBlue,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 190.dp)
+                            .heightIn(min = 180.dp)
                             .testTag("keyboard_text_input")
                     )
 
@@ -209,86 +207,97 @@ fun KeyboardScreen(
                         else -> StatusRed
                     }
                     val deliveryLabel = when {
-                        connectionState.pcTypingPaused -> "Delivery Paused on PC"
+                        connectionState.pcTypingPaused -> "Paused on PC"
                         connectionState.status == ConnectionStatus.CONNECTED && liveTypingEnabled ->
-                            "Delivery: Live Streaming to PC"
+                            "Live streaming to PC"
                         connectionState.status == ConnectionStatus.CONNECTED ->
-                            "Delivery: Ready (${connectionState.activePcWindow.ifBlank { "Active App" }})"
-                        connectionState.status == ConnectionStatus.CONNECTING -> "Delivery: Connecting to PC…"
-                        connectionState.status == ConnectionStatus.RECONNECTING -> "Delivery: Reconnecting…"
-                        else -> "Delivery: Offline (Messages queued safely)"
+                            "Ready · ${connectionState.activePcWindow.ifBlank { "Active App" }}"
+                        connectionState.status == ConnectionStatus.CONNECTING -> "Connecting…"
+                        connectionState.status == ConnectionStatus.RECONNECTING -> "Reconnecting…"
+                        else -> "Offline · Queued locally"
                     }
-                    androidx.compose.material3.Surface(
-                        color = deliveryColor.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
+
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
-                            .testTag("keyboard_delivery_status")
+                            .testTag("keyboard_delivery_status"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(deliveryColor)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = deliveryLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = deliveryColor,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    Spacer(Modifier.size(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                    GradientActionButton(
-                        text = if (isTranslating) "Translating…" else "Send to PC",
-                        icon = Icons.AutoMirrored.Rounded.Send,
-                        gradientColors = GradientPrimaryCta,
-                        enabled = keyboardText.isNotBlank() && !isTranslating,
+                    Button(
                         onClick = { onSendText(null) },
-                        height = 56.dp,
+                        enabled = keyboardText.isNotBlank() && !isTranslating,
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(50.dp)
                             .testTag("keyboard_send_button")
-                    )
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isTranslating) "Translating…" else "Send to PC")
+                    }
 
                     if (selectedText.isNotEmpty()) {
-                        Spacer(Modifier.size(8.dp))
-                        GradientActionButton(
-                            text = "Send Selected Text",
-                            icon = Icons.AutoMirrored.Rounded.Send,
-                            gradientColors = GradientKeyboard,
+                        Spacer(Modifier.height(8.dp))
+                        FilledTonalButton(
                             onClick = { onSendText(selectedText) },
-                            height = 48.dp,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(48.dp)
                                 .testTag("keyboard_send_selected_button")
-                        )
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Send Selected")
+                        }
                     }
                 }
 
-                // Backspace, Enter, Clear, Copy, Paste Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilledTonalButton(
                         onClick = { onSendSpecialKey(ProtocolKeys.BACKSPACE) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("key_backspace")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Backspace")
                     }
                     FilledTonalButton(
                         onClick = { onSendSpecialKey(ProtocolKeys.ENTER) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("key_enter")
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("Enter")
                     }
                 }
@@ -300,8 +309,10 @@ fun KeyboardScreen(
                     OutlinedButton(
                         onClick = { clipboard.setText(AnnotatedString(keyboardText)) },
                         enabled = keyboardText.isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -314,8 +325,10 @@ fun KeyboardScreen(
                                 onTextChanged(keyboardText + pasted)
                             }
                         },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -324,9 +337,10 @@ fun KeyboardScreen(
                     OutlinedButton(
                         onClick = onClearLocalText,
                         enabled = keyboardText.isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .height(48.dp)
                             .testTag("keyboard_clear_local_button")
                     ) {
                         Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -335,7 +349,11 @@ fun KeyboardScreen(
                     }
                 }
 
-                Text("More PC Keys & Formatting", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Keys & Formatting",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Row(
                     modifier = Modifier
@@ -375,11 +393,13 @@ private fun KeyPill(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        modifier = Modifier.testTag("key_${label.lowercase().replace(" ", "_")}")
+        modifier = Modifier
+            .height(48.dp)
+            .testTag("key_${label.lowercase().replace(" ", "_")}")
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(label)
     }

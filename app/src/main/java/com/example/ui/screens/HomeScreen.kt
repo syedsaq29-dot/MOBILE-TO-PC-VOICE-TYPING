@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,11 +31,13 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Power
@@ -44,11 +45,14 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.WifiFind
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -64,38 +68,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.local.AppSettings
 import com.example.data.local.HistoryEntity
+import com.example.data.network.ActiveTransport
 import com.example.data.network.ConnectionStatus
 import com.example.data.network.ConnectionUiState
+import com.example.data.protocol.LanBeacon
 import com.example.data.protocol.ProtocolKeys
 import com.example.ui.components.AtmosphericBackground
 import com.example.ui.components.FeatureGradientCard
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GradientActionButton
 import com.example.ui.components.ManualPairDialog
 import com.example.ui.components.NexvoraLogoMark
 import com.example.ui.components.QrScannerDialog
-import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.GradientControl
-import com.example.ui.theme.GradientKeyboard
-import com.example.ui.theme.GradientPrimaryCta
-import com.example.ui.theme.GradientScanner
-import com.example.ui.theme.GradientVoice
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.RoyalViolet
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
+import com.example.ui.theme.ThemePreference
 import com.example.ui.viewmodel.DashboardUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,15 +109,17 @@ fun HomeScreen(
     onDismissManualPair: () -> Unit,
     onConfirmManualPair: (String, String, String, String, String, String) -> Unit,
     onScanLanClick: () -> Unit,
-    onReconnectDiscoveredPc: (com.example.data.protocol.LanBeacon) -> Unit,
+    onReconnectDiscoveredPc: (LanBeacon) -> Unit,
     onRequestClearPcInput: () -> Unit,
     onSendSpecialKey: (String) -> Unit,
     onNavigateKeyboard: () -> Unit,
     onNavigateVoice: () -> Unit,
     onNavigateScanner: () -> Unit,
     onNavigateHistory: () -> Unit,
-    onResendHistory: (HistoryEntity) -> Unit
+    onResendHistory: (HistoryEntity) -> Unit,
+    onToggleTheme: (ThemePreference) -> Unit = {}
 ) {
+    val isDarkTheme = LocalIsDarkTheme.current
     val pairedPc = settings.pairedPc
     val isConnected = connectionState.status == ConnectionStatus.CONNECTED
     val isConnecting = connectionState.status == ConnectionStatus.CONNECTING ||
@@ -143,10 +140,10 @@ fun HomeScreen(
         ConnectionStatus.CONNECTED -> "Connected"
         ConnectionStatus.CONNECTING -> "Connecting…"
         ConnectionStatus.RECONNECTING -> "Reconnecting…"
-        ConnectionStatus.DISCONNECTED -> "Disconnected"
+        ConnectionStatus.DISCONNECTED -> "Offline"
     }
 
-    AtmosphericBackground(accentColors = listOf(ElectricBlue, RoyalViolet, NeonCyan)) {
+    AtmosphericBackground {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
@@ -154,12 +151,12 @@ fun HomeScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = 680.dp)
                     .testTag("home_list"),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Top Branding Header
+                // Minimal Brand Header
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -168,92 +165,73 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            NexvoraLogoMark(size = 48.dp)
-                            Column {
-                                Text(
-                                    text = "Welcome to Nexvora.",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Connect Beyond Limits.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            NexvoraLogoMark(size = 34.dp)
+                            Text(
+                                text = "NEXVORA",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = statusColor.copy(alpha = 0.14f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            IconButton(
+                                onClick = {
+                                    onToggleTheme(
+                                        if (isDarkTheme) ThemePreference.LIGHT else ThemePreference.DARK
+                                    )
+                                },
+                                modifier = Modifier.testTag("home_theme_toggle_button")
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(statusColor)
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = if (isDarkTheme) "Switch to light mode" else "Switch to dark mode",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = statusLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = statusColor
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant
                                 )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(statusColor)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Premium PC Connection Hero Card
+                // Clean PC Connection Card (no hero banner image)
                 item {
                     GlassCard(
-                        cornerRadius = 26.dp,
-                        contentPadding = PaddingValues(16.dp),
-                        borderColors = if (isConnected) {
-                            listOf(StatusGreen.copy(alpha = 0.48f), NeonCyan.copy(alpha = 0.42f))
-                        } else {
-                            listOf(ElectricBlue.copy(alpha = 0.28f), RoyalViolet.copy(alpha = 0.28f))
-                        },
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(136.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_nexvora_connect_1797609268948),
-                                contentDescription = "NEXVORA smartphone to PC wireless bridge",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Surface(
-                                color = Color(0xCC111827),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                            ) {
-                                Text(
-                                    text = if (isConnected) "AES-256 Encrypted" else "Pair via QR or Wi-Fi",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -261,22 +239,26 @@ fun HomeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = pairedPc?.pcName ?: "No PC Connected",
+                                    text = pairedPc?.pcName ?: "No PC paired",
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(Modifier.height(4.dp))
+
                                 val hasRelayConfigured = settings.customRelayUrl.isNotBlank() ||
                                     !pairedPc?.relayUrl.isNullOrBlank()
                                 val sub = when {
                                     isConnected -> {
                                         val win = connectionState.activePcWindow.ifBlank { "Active Windows App" }
-                                        val transport = if (connectionState.transport == com.example.data.network.ActiveTransport.INTERNET_RELAY) {
+                                        val transport = if (connectionState.transport == ActiveTransport.INTERNET_RELAY) {
                                             "Relay"
                                         } else {
                                             "LAN"
                                         }
-                                        val ms = connectionState.latencyMs?.let { " • ${it}ms" }.orEmpty()
-                                        "$transport • Typing into: $win$ms"
+                                        val ms = connectionState.latencyMs?.let { " · ${it}ms" }.orEmpty()
+                                        "$transport · $win$ms"
                                     }
                                     isConnecting -> {
                                         val detail = connectionState.lastError
@@ -290,7 +272,7 @@ fun HomeScreen(
                                             if (!target.isNullOrBlank()) {
                                                 "Connecting to $target…"
                                             } else {
-                                                "Finding ${pairedPc?.pcName ?: "PC"} over Wi-Fi / hotspot…"
+                                                "Finding ${pairedPc?.pcName ?: "PC"}…"
                                             }
                                         }
                                         if (!hasRelayConfigured && connectionState.status == ConnectionStatus.RECONNECTING) {
@@ -301,12 +283,13 @@ fun HomeScreen(
                                     }
                                     pairedPc != null -> connectionState.lastError
                                         ?: if (hasRelayConfigured) {
-                                            "Paired permanently • Works on LAN, hotspot & mobile data"
+                                            "Ready on LAN, hotspot & mobile data"
                                         } else {
-                                            "Paired permanently • Works offline over Wi-Fi or hotspot"
+                                            "Ready on Wi-Fi or hotspot"
                                         }
-                                    else -> "Scan the QR code once in NEXVORA Desktop"
+                                    else -> "Scan the QR code in NEXVORA Desktop to pair once"
                                 }
+
                                 Text(
                                     text = sub,
                                     style = MaterialTheme.typography.bodySmall,
@@ -316,16 +299,18 @@ fun HomeScreen(
                         }
 
                         if (isConnecting) {
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(14.dp))
                             LinearProgressIndicator(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(3.dp)
                                     .clip(RoundedCornerShape(50)),
-                                color = NeonCyan
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         }
 
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(18.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -335,43 +320,62 @@ fun HomeScreen(
                                 if (isConnected || isConnecting) {
                                     OutlinedButton(
                                         onClick = onDisconnectClick,
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(50.dp)
+                                            .height(48.dp)
                                             .testTag("home_disconnect_button")
                                     ) {
                                         Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Disconnect")
+                                        Text("Disconnect", maxLines = 1)
                                     }
                                 } else {
-                                    GradientActionButton(
-                                        text = "Connect PC",
-                                        icon = Icons.Rounded.Power,
-                                        gradientColors = GradientPrimaryCta,
+                                    Button(
                                         onClick = onConnectClick,
-                                        height = 50.dp,
+                                        shape = RoundedCornerShape(12.dp),
+                                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                         modifier = Modifier
                                             .weight(1f)
+                                            .height(48.dp)
                                             .testTag("home_connect_button")
-                                    )
+                                    ) {
+                                        Icon(Icons.Rounded.Power, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Connect", maxLines = 1)
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = onOpenQrScanner,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("home_scan_qr_button")
+                                ) {
+                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Scan QR", maxLines = 1)
+                                }
+                            } else {
+                                Button(
+                                    onClick = onOpenQrScanner,
+                                    shape = RoundedCornerShape(12.dp),
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("home_scan_qr_button")
+                                ) {
+                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Scan PC QR", maxLines = 1)
                                 }
                             }
-
-                            GradientActionButton(
-                                text = "Scan PC QR",
-                                icon = Icons.Rounded.QrCodeScanner,
-                                gradientColors = if (pairedPc == null) GradientPrimaryCta else GradientControl,
-                                onClick = onOpenQrScanner,
-                                height = 50.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_scan_qr_button")
-                            )
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -384,21 +388,21 @@ fun HomeScreen(
                                 modifier = Modifier.testTag("home_scan_lan_button")
                             ) {
                                 if (dashboardState.isScanningLan) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Rounded.WifiFind, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.WifiFind, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                Text("Wi-Fi Discovery")
+                                Text("Wi-Fi Discovery", style = MaterialTheme.typography.labelLarge)
                             }
 
                             TextButton(
                                 onClick = onOpenManualPair,
                                 modifier = Modifier.testTag("home_manual_pair_button")
                             ) {
-                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Manual Pairing")
+                                Text("Manual Pair", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -411,8 +415,12 @@ fun HomeScreen(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically()
                     ) {
-                        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Text("PCs Found on Wi-Fi", style = MaterialTheme.typography.titleMedium)
+                        GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                "Available on Wi-Fi",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
                             Spacer(Modifier.height(8.dp))
                             dashboardState.discoveredPcs.forEach { beacon ->
                                 Row(
@@ -429,7 +437,8 @@ fun HomeScreen(
                                         Icon(
                                             Icons.Rounded.Computer,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Column {
@@ -449,7 +458,8 @@ fun HomeScreen(
                                             } else {
                                                 onOpenQrScanner()
                                             }
-                                        }
+                                        },
+                                        shape = RoundedCornerShape(10.dp)
                                     ) {
                                         Text(if (isAlreadyPaired) "Reconnect" else "Pair QR")
                                     }
@@ -459,28 +469,32 @@ fun HomeScreen(
                     }
                 }
 
-                // Four Large NEXVORA Feature Cards
+                // Clean 2×2 Feature Grid
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Tools",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 2.dp)
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             FeatureGradientCard(
                                 title = "Smart Keyboard",
-                                subtitle = "Type from your phone to PC.",
+                                subtitle = "Type live to PC",
                                 icon = Icons.Rounded.Keyboard,
-                                gradientColors = GradientKeyboard,
                                 onClick = onNavigateKeyboard,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("quick_keyboard_card")
                             )
                             FeatureGradientCard(
-                                title = "Voice Assistant",
-                                subtitle = "Speak and instantly type.",
+                                title = "Voice",
+                                subtitle = "Speak and insert",
                                 icon = Icons.Rounded.Mic,
-                                gradientColors = GradientVoice,
                                 onClick = onNavigateVoice,
                                 modifier = Modifier
                                     .weight(1f)
@@ -493,20 +507,18 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             FeatureGradientCard(
-                                title = "Smart Scanner",
-                                subtitle = "Scan documents and send text to PC.",
+                                title = "Scanner",
+                                subtitle = "Images & PDFs",
                                 icon = Icons.Rounded.DocumentScanner,
-                                gradientColors = GradientScanner,
                                 onClick = onNavigateScanner,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("quick_scanner_card")
                             )
                             FeatureGradientCard(
-                                title = "PC Connection",
-                                subtitle = "Connect and manage your devices.",
+                                title = "PC Control",
+                                subtitle = "Keys & connection",
                                 icon = Icons.Rounded.Devices,
-                                gradientColors = GradientControl,
                                 onClick = { showConnectionManagerSheet = true },
                                 modifier = Modifier
                                     .weight(1f)
@@ -524,34 +536,39 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    NexvoraLogoMark(size = 38.dp)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "PC Connection & Control",
+                            text = "PC Control",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = pairedPc?.pcName?.let { "$it • $statusLabel" } ?: "Not paired yet",
+                            text = pairedPc?.pcName?.let { "$it · $statusLabel" } ?: "Not paired",
                             style = MaterialTheme.typography.bodySmall,
-                            color = statusColor
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
                 }
 
                 if (isConnecting) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(50)),
-                        color = NeonCyan
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
                     )
                 }
 
@@ -559,22 +576,24 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    GradientActionButton(
-                        text = "Scan PC QR",
-                        icon = Icons.Rounded.QrCodeScanner,
-                        gradientColors = GradientPrimaryCta,
+                    Button(
                         onClick = {
                             showConnectionManagerSheet = false
                             onOpenQrScanner()
                         },
-                        height = 48.dp,
-                        modifier = Modifier.weight(1f)
-                    )
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Scan QR")
+                    }
                     FilledTonalButton(
-                        onClick = {
-                            onScanLanClick()
-                        },
-                        shape = RoundedCornerShape(16.dp),
+                        onClick = { onScanLanClick() },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -594,8 +613,10 @@ fun HomeScreen(
                             showConnectionManagerSheet = false
                             onOpenManualPair()
                         },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
                         Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -605,8 +626,10 @@ fun HomeScreen(
                     if (pairedPc != null) {
                         OutlinedButton(
                             onClick = if (isConnected || isConnecting) onDisconnectClick else onConnectClick,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.weight(1f)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
                         ) {
                             Icon(
                                 if (isConnected || isConnecting) Icons.Rounded.LinkOff else Icons.Rounded.Power,
@@ -619,17 +642,17 @@ fun HomeScreen(
                     }
                 }
 
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 Text(
-                    text = "Quick PC Actions",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    text = "Quick Keys",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ControlActionPill("Enter", Icons.AutoMirrored.Rounded.KeyboardReturn, Modifier.weight(1f)) {
                         onSendSpecialKey(ProtocolKeys.ENTER)
@@ -644,7 +667,7 @@ fun HomeScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ControlActionPill("Space", Icons.Rounded.SpaceBar, Modifier.weight(1f)) {
                         onSendSpecialKey(ProtocolKeys.SPACE)
@@ -659,7 +682,7 @@ fun HomeScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ControlActionPill("Copy PC", Icons.Rounded.ContentCopy, Modifier.weight(1f)) {
                         onSendSpecialKey(ProtocolKeys.COPY)
@@ -702,14 +725,14 @@ private fun ControlActionPill(
 ) {
     FilledTonalButton(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp),
         modifier = modifier
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

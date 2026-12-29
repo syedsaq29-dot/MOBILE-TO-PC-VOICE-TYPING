@@ -6,7 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,66 +35,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MidnightNavy
-import com.example.ui.theme.MidnightNavyDeep
-import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.PureWhite
-import com.example.ui.theme.RoyalViolet
-import com.example.ui.theme.SoftGrey
 
 @Composable
 fun AtmosphericBackground(
     modifier: Modifier = Modifier,
-    accentColors: List<Color> = listOf(ElectricBlue, RoyalViolet, NeonCyan),
+    @Suppress("UNUSED_PARAMETER") accentColors: List<Color> = emptyList(),
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val baseBg = if (isDark) MidnightNavyDeep else SoftGrey
-    val glowAlphaTop = if (isDark) 0.22f else 0.11f
-    val glowAlphaBottom = if (isDark) 0.16f else 0.08f
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(baseBg)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentColors[0].copy(alpha = glowAlphaTop), Color.Transparent),
-                        center = Offset(size.width * 0.14f, size.height * 0.08f),
-                        radius = size.maxDimension * 0.55f
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentColors.getOrElse(1) { RoyalViolet }.copy(alpha = glowAlphaTop), Color.Transparent),
-                        center = Offset(size.width * 0.90f, size.height * 0.22f),
-                        radius = size.maxDimension * 0.50f
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accentColors.getOrElse(2) { NeonCyan }.copy(alpha = glowAlphaBottom), Color.Transparent),
-                        center = Offset(size.width * 0.50f, size.height * 0.88f),
-                        radius = size.maxDimension * 0.58f
-                    )
-                )
-            },
+            .background(MaterialTheme.colorScheme.background),
         content = content
     )
 }
@@ -103,36 +65,18 @@ fun AtmosphericBackground(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 18.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
-    borderColors: List<Color>? = null,
+    @Suppress("UNUSED_PARAMETER") borderColors: List<Color>? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val containerColor = if (isDark) {
-        MidnightNavy.copy(alpha = 0.86f)
-    } else {
-        PureWhite.copy(alpha = 0.94f)
-    }
-    val defaultBorder = if (isDark) {
-        listOf(PureWhite.copy(alpha = 0.12f), RoyalViolet.copy(alpha = 0.28f))
-    } else {
-        listOf(PureWhite, ElectricBlue.copy(alpha = 0.14f))
-    }
-
     Surface(
-        modifier = modifier
-            .shadow(
-                elevation = if (isDark) 8.dp else 10.dp,
-                shape = RoundedCornerShape(cornerRadius),
-                ambientColor = ElectricBlue.copy(alpha = 0.10f),
-                spotColor = RoyalViolet.copy(alpha = 0.12f)
-            ),
+        modifier = modifier,
         shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.linearGradient(borderColors ?: defaultBorder)
+            color = MaterialTheme.colorScheme.outlineVariant
         )
     ) {
         Column(
@@ -150,44 +94,36 @@ fun GradientActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 54.dp
+    height: Dp = 50.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (pressed && enabled) 0.98f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "btn_scale"
     )
 
-    val effectiveColors = if (enabled) {
-        gradientColors
+    val bgColor = if (enabled) {
+        gradientColors.firstOrNull() ?: MaterialTheme.colorScheme.primary
     } else {
-        listOf(
-            MaterialTheme.colorScheme.surfaceVariant,
-            MaterialTheme.colorScheme.surfaceVariant
-        )
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
+    val fgColor = if (enabled) PureWhite else MaterialTheme.colorScheme.onSurfaceVariant
 
     Box(
         modifier = modifier
             .scale(scale)
             .height(height)
-            .shadow(
-                elevation = if (enabled) 10.dp else 0.dp,
-                shape = RoundedCornerShape(18.dp),
-                ambientColor = gradientColors.first().copy(alpha = 0.35f),
-                spotColor = gradientColors.last().copy(alpha = 0.35f)
-            )
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(effectiveColors))
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = PureWhite),
                 enabled = enabled,
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -198,16 +134,18 @@ fun GradientActionButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) PureWhite else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    tint = fgColor,
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(8.dp))
             }
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (enabled) PureWhite else MaterialTheme.colorScheme.onSurfaceVariant
+                fontWeight = FontWeight.SemiBold,
+                color = fgColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -218,74 +156,66 @@ fun FeatureGradientCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    gradientColors: List<Color>,
+    @Suppress("UNUSED_PARAMETER") gradientColors: List<Color> = emptyList(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "feature_card_scale"
     )
 
-    Box(
+    Surface(
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = 12.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = gradientColors.first().copy(alpha = 0.32f),
-                spotColor = gradientColors.last().copy(alpha = 0.32f)
-            )
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(gradientColors))
-            .border(
-                width = 1.dp,
-                color = PureWhite.copy(alpha = 0.28f),
-                shape = RoundedCornerShape(24.dp)
-            )
+            .clip(RoundedCornerShape(18.dp))
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = PureWhite),
+                indication = ripple(color = ElectricBlue),
                 onClick = onClick
-            )
-            .padding(18.dp)
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(PureWhite.copy(alpha = 0.22f)),
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = PureWhite,
-                    modifier = Modifier.size(26.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = PureWhite
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = PureWhite.copy(alpha = 0.92f),
-                    minLines = 2
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -294,7 +224,7 @@ fun FeatureGradientCard(
 
 @Composable
 fun NexvoraLogoMark(
-    size: Dp = 44.dp,
+    size: Dp = 36.dp,
     modifier: Modifier = Modifier
 ) {
     Image(
@@ -303,19 +233,18 @@ fun NexvoraLogoMark(
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(10.dp))
     )
 }
 
 @Composable
 fun NexvoraTransparentMark(
-    size: Dp = 64.dp,
+    size: Dp = 48.dp,
     modifier: Modifier = Modifier
 ) {
     Image(
         painter = painterResource(id = R.drawable.ic_nexvora_transparent),
-        contentDescription = "NEXVORA N monogram",
+        contentDescription = "NEXVORA monogram",
         modifier = modifier.size(size)
     )
 }
