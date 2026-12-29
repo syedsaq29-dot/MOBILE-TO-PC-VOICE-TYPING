@@ -146,17 +146,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public string StatusColorHex => IsConnected ? "#10B981" : "#EF4444";
 
     public string ConnectedDeviceName =>
-        _connectedDevice?.DeviceName ?? "No Mobile Device Connected";
+        _connectedDevice?.DeviceName ?? "Ready to connect";
 
     public string ConnectionBadgeText =>
         _connectedDevice != null
             ? $"Connected • {_connectedDevice.DeviceName} ({_connectedDevice.Transport})"
-            : "Connect Beyond Limits. • Scan QR Code from NEXVORA Mobile";
+            : "Scan QR Code from NEXVORA Mobile";
 
     public string ConnectedDeviceSummary =>
         _connectedDevice != null
-            ? $"Transport: {_connectedDevice.Transport} • Connected since {_connectedDevice.ConnectedAt:HH:mm:ss}"
-            : "Open NEXVORA on your Android phone and scan the pairing QR code.";
+            ? $"Connected via {_connectedDevice.Transport}"
+            : "Scan the QR code with NEXVORA on your phone.";
 
     public string TransferCountText => $"{History.Count} transferred item(s)";
 

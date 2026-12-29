@@ -16,8 +16,17 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, "NexvoraDesktopSingleInstance", out bool createdNew);
-        if (!createdNew)
+        _singleInstanceMutex = new Mutex(false, "NexvoraDesktopSingleInstance");
+        bool hasHandle;
+        try
+        {
+            hasHandle = _singleInstanceMutex.WaitOne(2000, false);
+        }
+        catch (AbandonedMutexException)
+        {
+            hasHandle = true;
+        }
+        if (!hasHandle)
         {
             System.Windows.MessageBox.Show(
                 "NEXVORA Desktop is already running in the system tray.",
