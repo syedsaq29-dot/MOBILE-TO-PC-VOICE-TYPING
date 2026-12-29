@@ -65,8 +65,8 @@ public partial class MainWindow : Window
         _viewModel.SelectedNavIndex = 2;
 
     private void NavSecuritySettings_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SelectedNavIndex = 3;
+        _viewModel.SelectedNavIndex = 2;
 
     private void NavDiagnostics_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SelectedNavIndex = 4;
+        _viewModel.SelectedNavIndex = 2;
 }
