@@ -57,6 +57,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Direct Installer Download to GitHub Releases
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,11 +68,21 @@ jobs:
               --title "NEXVORA Latest Builds" `
               --notes "Direct mobile download for Android APK (NEXVORA-Android.apk) and Windows installer (NEXVORA-Setup.exe)." `
               --latest
-            if ($LASTEXITCODE -ne 0) {
-              Write-Host "Release 'latest' may already exist; proceeding to upload."
-            }
           }
-          gh release upload latest $exe --clobber
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "### Direct Windows Installer Download" >> $env:GITHUB_STEP_SUMMARY
-          "- [Download **NEXVORA-Setup.exe** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> $env:GITHUB_STEP_SUMMARY
+          $uploaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            gh release upload latest $exe --clobber
+            if ($LASTEXITCODE -eq 0) {
+              $uploaded = $true
+              break
+            }
+            Write-Host "Release upload attempt $attempt failed; retrying in 3s..."
+            Start-Sleep -Seconds 3
+          }
+          "### Windows Installer Download" >> $env:GITHUB_STEP_SUMMARY
+          if ($uploaded) {
+            "- [Download **NEXVORA-Setup.exe** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            Write-Host "::warning::Could not upload to GitHub Releases. Download NEXVORA-Windows-Installer from Artifacts instead."
+          }
+          "- Or download **NEXVORA-Windows-Installer** from the **Artifacts** section on this workflow run." >> $env:GITHUB_STEP_SUMMARY

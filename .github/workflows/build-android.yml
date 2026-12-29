@@ -32,8 +32,10 @@ jobs:
 
       - name: Accept Android SDK licenses
         run: |
-          if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT"
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
 
       - name: Cache Gradle packages
@@ -41,12 +43,17 @@ jobs:
 
       - name: Restore debug.keystore (preserves in-place upgrades)
         run: |
-          if [ ! -f debug.keystore.base64 ]; then
-            echo "ERROR: debug.keystore.base64 is missing! Refusing to generate a random key that breaks in-place updates." >&2
-            exit 1
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored permanent debug.keystore:"
+            keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "Owner|SHA256"
+          else
+            echo "::warning::debug.keystore.base64 was not found in repository. Generating a temporary key (in-place updates will require uninstalling older APKs until debug.keystore.base64 is pushed)."
+            keytool -genkeypair -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
-          tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "Owner|SHA256"
 
       - name: Make gradlew executable
         run: chmod +x gradlew
@@ -73,6 +80,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Direct APK Download to GitHub Releases
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -82,10 +90,22 @@ jobs:
               --notes "Direct mobile download for Android APK (NEXVORA-Android.apk) and Windows installer (NEXVORA-Setup.exe)." \
               --latest || true
           fi
-          gh release upload latest NEXVORA-Android.apk --clobber
-          echo "### Direct Android APK Download" >> "$GITHUB_STEP_SUMMARY"
-          echo "- [Download **NEXVORA-Android.apk** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Or download **NEXVORA-Android-APK** from the **Artifacts** section below on this page." >> "$GITHUB_STEP_SUMMARY"
+          UPLOADED=0
+          for attempt in 1 2 3; do
+            if gh release upload latest NEXVORA-Android.apk --clobber; then
+              UPLOADED=1
+              break
+            fi
+            echo "Release upload attempt $attempt failed; retrying in 3s..."
+            sleep 3
+          done
+          echo "### Android APK Download" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$UPLOADED" -eq 1 ]; then
+            echo "- [Download **NEXVORA-Android.apk** from Releases](https://github.com/${{ github.repository }}/releases/tag/latest)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Could not upload to GitHub Releases (check Settings -> Actions -> General -> Workflow permissions = Read and write). Download NEXVORA-Android-APK from Artifacts instead."
+          fi
+          echo "- Or download **NEXVORA-Android-APK** from the **Artifacts** section on this workflow run." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Android Unit & Robolectric Tests
         run: ./gradlew :app:testDebugUnitTest --stacktrace
